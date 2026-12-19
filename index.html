@@ -162,7 +162,10 @@
     const API_URL =
       "https://zug-verkehr-api.77versichert-drehung.workers.dev/departures";
 
-const FRANKFURT_HBF_STOPS = ["8098105", "8000105"];
+    const FRANKFURT_HBF_STOPS = [
+      "8098105",
+      "8000105"
+    ];
 
     const arrivalInput = document.getElementById("arrival");
     const statusBox = document.getElementById("status");
@@ -206,33 +209,42 @@ const FRANKFURT_HBF_STOPS = ["8098105", "8000105"];
       }
 
       checkButton.disabled = true;
-      statusBox.innerHTML = "⏳ Aktuelle DB-Abfahrten werden abgerufen ...";
+      statusBox.textContent =
+        "⏳ Aktuelle DB-Abfahrten werden abgerufen ...";
 
       try {
         const response = await fetch(API_URL);
 
         if (!response.ok) {
-          throw new Error("DB-Abfrage fehlgeschlagen: HTTP " +
-            response.status);
+          throw new Error(
+            "DB-Abfrage fehlgeschlagen: HTTP " + response.status
+          );
         }
 
         const data = await response.json();
 
         if (!Array.isArray(data.departures)) {
-          throw new Error("Die DB-Antwort enthält keine Abfahrtsliste.");
+          throw new Error(
+            "Die DB-Antwort enthält keine Abfahrtsliste."
+          );
         }
 
         const matchingDepartures = data.departures.filter(departure => {
           const line = departure.transport?.line?.name || "";
-const via = departure.transport?.via || [];
+          const via = departure.transport?.via || [];
+          const destination =
+            departure.journeyInfo?.destination?.evaNumber;
 
-const isTrain = /^(S|RE|RB)\s*\d*/i.test(line);
+          const isTrain = /^(S|RE|RB)\s*\d*/i.test(line);
 
-return isTrain &&
-  via.some(stop =>
-FRANKFURT_HBF_STOPS.includes(stop.evaNumber) &&
-    !stop.cancelled
-  );
+          const servesFrankfurt =
+            FRANKFURT_HBF_STOPS.includes(destination) ||
+            via.some(stop =>
+              FRANKFURT_HBF_STOPS.includes(stop.evaNumber) &&
+              !stop.cancelled
+            );
+
+          return isTrain && servesFrankfurt;
         });
 
         matchingDepartures.sort((a, b) =>
@@ -240,21 +252,23 @@ FRANKFURT_HBF_STOPS.includes(stop.evaNumber) &&
           new Date(b.time || b.timeSchedule)
         );
 
+        const topThree = matchingDepartures.slice(0, 3);
+
         let html = `
-          <h3>🚉 S1 nach Frankfurt Hbf (tief)</h3>
+          <h3>🚉 Verbindungen nach Frankfurt Hbf</h3>
           <p class="muted">
             Gewünschte Ankunft: ${arrival} Uhr
           </p>
         `;
 
-        if (matchingDepartures.length === 0) {
+        if (topThree.length === 0) {
           html += `
             <div class="notice">
-              Aktuell wurde keine passende S1-Abfahrt gefunden.
+              Aktuell wurden keine passenden Zugabfahrten gefunden.
             </div>
           `;
         } else {
-          matchingDepartures.forEach(departure => {
+          topThree.forEach((departure, index) => {
             const scheduled = departure.timeSchedule;
             const actual = departure.time;
             const delay = getDelay(scheduled, actual);
@@ -264,18 +278,24 @@ FRANKFURT_HBF_STOPS.includes(stop.evaNumber) &&
             if (delay !== null && delay > 0) {
               delayText = delay + " Minuten Verspätung";
             } else if (delay !== null && delay < 0) {
-              delayText = Math.abs(delay) + " Minuten früher";
+              delayText =
+                Math.abs(delay) + " Minuten früher";
             }
 
             const platform =
               departure.platform?.name || "Nicht angegeben";
 
+            const line =
+              departure.transport?.line?.name || "Zug";
+
             html += `
               <div class="departure">
                 <strong>
-                  S1 · ${formatTime(actual || scheduled)} Uhr
+                  ${index + 1}. ${line} ·
+                  ${formatTime(actual || scheduled)} Uhr
                 </strong><br>
-                Planmäßige Abfahrt: ${formatTime(scheduled)} Uhr<br>
+                Planmäßige Abfahrt:
+                ${formatTime(scheduled)} Uhr<br>
                 Bahnsteig: ${platform}<br>
                 Status: ${delayText}
               </div>
@@ -285,27 +305,47 @@ FRANKFURT_HBF_STOPS.includes(stop.evaNumber) &&
 
         const notes = data.messages?.notes || [];
 
-        if (notes.length > 0) {
-          notes.forEach(note => {
-            const description =
-              note.descriptions?.find(item =>
-                item.language === "deu"
-              );
+        notes.forEach(note => {
+          const description =
+            note.descriptions?.find(item =>
+              item.language === "deu"
+            );
 
-            if (description?.text) {
-              html += `
-                <div class="notice">
-                  ⚠️ ${description.text}
-                </div>
-              `;
-            }
-          });
-        }
+          if (description?.text) {
+            html += `
+              <div class="notice">
+                ⚠️ ${description.text}
+              </div>
+            `;
+          }
+        });
+
+        const disruptions =
+          data.messages?.disruptions || [];
+
+        disruptions.forEach(disruption => {
+          const description =
+            disruption.descriptions?.find(item =>
+              item.language === "deu"
+            );
+
+          if (description?.text) {
+            html += `
+              <div class="notice">
+                ⚠️ ${description.text}
+              </div>
+            `;
+          }
+        });
 
         html += `
           <p class="muted">
             Datenquelle: Deutsche Bahn Open Data ·
             Abruf: ${new Date().toLocaleTimeString("de-DE")}
+          </p>
+          <p class="muted">
+            Hinweis: Die drei nächsten passenden Abfahrten
+            sind noch keine geprüften Ankunftsverbindungen.
           </p>
         `;
 
