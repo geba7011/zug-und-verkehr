@@ -8,6 +8,7 @@
   <title>Zug & Verkehr</title>
   <style>
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
       padding: 24px;
@@ -15,6 +16,7 @@
       background: #eef2f6;
       color: #17283a;
     }
+
     main {
       max-width: 520px;
       margin: 30px auto;
@@ -23,7 +25,9 @@
       border-radius: 20px;
       box-shadow: 0 5px 25px #0001;
     }
+
     h1 { margin-top: 0; }
+
     .route {
       background: #f0f4f8;
       padding: 20px;
@@ -31,10 +35,41 @@
       line-height: 2.5;
       font-weight: 600;
     }
+
+    .settings {
+      margin-top: 24px;
+      padding: 18px;
+      background: #f0f4f8;
+      border-radius: 14px;
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    input {
+      width: 100%;
+      padding: 14px;
+      font-size: 22px;
+      border: 1px solid #cbd5df;
+      border-radius: 10px;
+      background: white;
+      color: #17283a;
+    }
+
+    .days {
+      margin-top: 15px;
+      color: #526579;
+      font-size: 14px;
+    }
+
     .reserve {
       margin: 20px 0;
       color: #526579;
     }
+
     button {
       width: 100%;
       padding: 17px;
@@ -45,12 +80,14 @@
       font-size: 17px;
       font-weight: 600;
     }
+
     #status {
       margin-top: 18px;
       line-height: 1.5;
     }
   </style>
 </head>
+
 <body>
   <main>
     <h1>🚆 Zug & Verkehr</h1>
@@ -64,6 +101,15 @@
       🏙️ Frankfurt (Main) Hbf
     </div>
 
+    <div class="settings">
+      <label for="arrival">Gewünschte Ankunft in Frankfurt</label>
+      <input type="time" id="arrival" value="08:45">
+
+      <div class="days">
+        📅 Reisetage: Montag bis Freitag
+      </div>
+    </div>
+
     <p class="reserve">⏱️ Zeitreserve: 5 Minuten</p>
 
     <button onclick="checkConnection()">
@@ -71,15 +117,37 @@
     </button>
 
     <div id="status">
-      Bereit für den ersten Pendel-Check.
+      Bereit für deinen Pendel-Check.
     </div>
   </main>
 
   <script>
+    const arrivalInput = document.getElementById("arrival");
+
+    const savedTime = localStorage.getItem("arrivalTime");
+    if (savedTime) {
+      arrivalInput.value = savedTime;
+    }
+
+    arrivalInput.addEventListener("change", function() {
+      localStorage.setItem("arrivalTime", this.value);
+    });
+
     function checkConnection() {
+      const arrival = arrivalInput.value;
+
+      if (!arrival) {
+        document.getElementById("status").textContent =
+          "Bitte wähle zuerst eine Ankunftszeit.";
+        return;
+      }
+
       document.getElementById("status").textContent =
-        "Prototyp gestartet. Echtzeitdaten werden in einem späteren Entwicklungsschritt angebunden.";
+        "Dein Pendel-Check für " + arrival +
+        " Uhr (Montag bis Freitag). " +
+        "Die Echtzeitdaten werden im nächsten Entwicklungsschritt angebunden.";
     }
   </script>
 </body>
 </html>
+
