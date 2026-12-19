@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -6,6 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10243a">
   <title>Zug & Verkehr</title>
+
   <style>
     * { box-sizing: border-box; }
 
@@ -49,25 +51,20 @@
       margin-bottom: 10px;
     }
 
-    
-
-input {
-  display: block;
-  width: calc(100% - 28px);
-max-width: calc(100% - 28px);
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 14px 10px;
-  font-size: 22px;
-  border: 1px solid #cbd5df;
-  border-radius: 10px;
-  background: white;
-  color: #17283a;
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-
+    input {
+      display: block;
+      width: calc(100% - 28px);
+      max-width: calc(100% - 28px);
+      min-width: 0;
+      padding: 14px 10px;
+      font-size: 22px;
+      border: 1px solid #cbd5df;
+      border-radius: 10px;
+      background: white;
+      color: #17283a;
+      -webkit-appearance: none;
+      appearance: none;
+    }
 
     .days {
       margin-top: 15px;
@@ -91,9 +88,39 @@ max-width: calc(100% - 28px);
       font-weight: 600;
     }
 
+    button:disabled {
+      opacity: 0.6;
+    }
+
     #status {
       margin-top: 18px;
       line-height: 1.5;
+    }
+
+    .departure {
+      margin-top: 12px;
+      padding: 15px;
+      background: #f0f4f8;
+      border-radius: 12px;
+      line-height: 1.6;
+    }
+
+    .departure strong {
+      font-size: 19px;
+    }
+
+    .notice {
+      margin-top: 15px;
+      padding: 12px;
+      background: #fff4dc;
+      border-radius: 10px;
+      color: #72500b;
+      line-height: 1.5;
+    }
+
+    .muted {
+      color: #526579;
+      font-size: 13px;
     }
   </style>
 </head>
@@ -122,19 +149,27 @@ max-width: calc(100% - 28px);
 
     <p class="reserve">⏱️ Zeitreserve: 5 Minuten</p>
 
-    <button onclick="checkConnection()">
+    <button id="checkButton" onclick="checkConnection()">
       Verbindung jetzt prüfen
     </button>
 
     <div id="status">
-      Bereit für deinen Pendel-Check Georg?
+      Bereit für deinen Pendel-Check.
     </div>
   </main>
 
   <script>
+    const API_URL =
+      "https://zug-verkehr-api.77versichert-drehung.workers.dev/departures";
+
+    const FRANKFURT_HBF_TIEF = "8098105";
+
     const arrivalInput = document.getElementById("arrival");
+    const statusBox = document.getElementById("status");
+    const checkButton = document.getElementById("checkButton");
 
     const savedTime = localStorage.getItem("arrivalTime");
+
     if (savedTime) {
       arrivalInput.value = savedTime;
     }
@@ -143,21 +178,148 @@ max-width: calc(100% - 28px);
       localStorage.setItem("arrivalTime", this.value);
     });
 
-    function checkConnection() {
+    function formatTime(value) {
+      if (!value) return "Keine Angabe";
+
+      return new Date(value).toLocaleTimeString("de-DE", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Europe/Berlin"
+      });
+    }
+
+    function getDelay(schedule, actual) {
+      if (!schedule || !actual) return null;
+
+      return Math.round(
+        (new Date(actual) - new Date(schedule)) / 60000
+      );
+    }
+
+    async function checkConnection() {
       const arrival = arrivalInput.value;
 
       if (!arrival) {
-        document.getElementById("status").textContent =
+        statusBox.textContent =
           "Bitte wähle zuerst eine Ankunftszeit.";
         return;
       }
 
-      document.getElementById("status").textContent =
-        "Dein Pendel-Check für " + arrival +
-        " Uhr (Montag bis Freitag). " +
-        "Die Echtzeitdaten werden im nächsten Entwicklungsschritt angebunden.";
+      checkButton.disabled = true;
+      statusBox.innerHTML = "⏳ Aktuelle DB-Abfahrten werden abgerufen ...";
+
+      try {
+        const response = await fetch(API_URL);
+
+        if (!response.ok) {
+          throw new Error("DB-Abfrage fehlgeschlagen: HTTP " +
+            response.status);
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data.departures)) {
+          throw new Error("Die DB-Antwort enthält keine Abfahrtsliste.");
+        }
+
+        const matchingDepartures = data.departures.filter(departure => {
+          const line = departure.transport?.line?.name;
+          const via = departure.transport?.via || [];
+
+          return line === "S1" &&
+            via.some(stop =>
+              stop.evaNumber === FRANKFURT_HBF_TIEF &&
+              !stop.cancelled
+            );
+        });
+
+        matchingDepartures.sort((a, b) =>
+          new Date(a.time || a.timeSchedule) -
+          new Date(b.time || b.timeSchedule)
+        );
+
+        let html = `
+          <h3>🚉 S1 nach Frankfurt Hbf (tief)</h3>
+          <p class="muted">
+            Gewünschte Ankunft: ${arrival} Uhr
+          </p>
+        `;
+
+        if (matchingDepartures.length === 0) {
+          html += `
+            <div class="notice">
+              Aktuell wurde keine passende S1-Abfahrt gefunden.
+            </div>
+          `;
+        } else {
+          matchingDepartures.forEach(departure => {
+            const scheduled = departure.timeSchedule;
+            const actual = departure.time;
+            const delay = getDelay(scheduled, actual);
+
+            let delayText = "Pünktlich";
+
+            if (delay !== null && delay > 0) {
+              delayText = delay + " Minuten Verspätung";
+            } else if (delay !== null && delay < 0) {
+              delayText = Math.abs(delay) + " Minuten früher";
+            }
+
+            const platform =
+              departure.platform?.name || "Nicht angegeben";
+
+            html += `
+              <div class="departure">
+                <strong>
+                  S1 · ${formatTime(actual || scheduled)} Uhr
+                </strong><br>
+                Planmäßige Abfahrt: ${formatTime(scheduled)} Uhr<br>
+                Bahnsteig: ${platform}<br>
+                Status: ${delayText}
+              </div>
+            `;
+          });
+        }
+
+        const notes = data.messages?.notes || [];
+
+        if (notes.length > 0) {
+          notes.forEach(note => {
+            const description =
+              note.descriptions?.find(item =>
+                item.language === "deu"
+              );
+
+            if (description?.text) {
+              html += `
+                <div class="notice">
+                  ⚠️ ${description.text}
+                </div>
+              `;
+            }
+          });
+        }
+
+        html += `
+          <p class="muted">
+            Datenquelle: Deutsche Bahn Open Data ·
+            Abruf: ${new Date().toLocaleTimeString("de-DE")}
+          </p>
+        `;
+
+        statusBox.innerHTML = html;
+
+      } catch (error) {
+        statusBox.innerHTML = `
+          <div class="notice">
+            ❌ Die Abfahrtsdaten konnten nicht geladen werden.<br>
+            ${error.message}
+          </div>
+        `;
+      } finally {
+        checkButton.disabled = false;
+      }
     }
   </script>
 </body>
 </html>
-
