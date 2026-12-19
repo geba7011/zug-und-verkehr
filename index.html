@@ -117,9 +117,23 @@
       line-height: 1.5;
     }
 
+    .success {
+      margin-top: 15px;
+      padding: 12px;
+      background: #e8f5eb;
+      border-radius: 10px;
+      color: #245b32;
+      line-height: 1.5;
+    }
+
     .muted {
       color: #526579;
       font-size: 13px;
+    }
+
+    .arrival-time {
+      color: #1769aa;
+      font-weight: 700;
     }
   </style>
 </head>
@@ -164,12 +178,10 @@
 
   <script>
     const API_URL =
-      "https://zug-verkehr-api.77versichert-drehung.workers.dev/departures";
+      "https://zug-verkehr-api.77versichert-drehung.workers.dev/connections";
 
-    const FRANKFURT_HBF_STOPS = [
-      "8098105", // Frankfurt Hbf (tief)
-      "8000105"  // Frankfurt (Main) Hbf
-    ];
+    const RESERVE_MINUTES = 5;
+    const SEARCH_WINDOW_MINUTES = 120;
 
     const arrivalInput = document.getElementById("arrival");
     const statusBox = document.getElementById("status");
@@ -205,6 +217,16 @@
       });
     }
 
+    function formatDate(value) {
+      return new Date(value).toLocaleDateString("de-DE", {
+        weekday: "long",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        timeZone: "Europe/Berlin"
+      });
+    }
+
     function getDelay(schedule, actual) {
       if (!schedule || !actual) return null;
 
@@ -213,22 +235,148 @@
       );
     }
 
-    function getDestinationName(evaNumber) {
-      if (evaNumber === "8098105") {
-        return "Frankfurt Hbf (tief)";
+    function isWeekday(date) {
+      const day = date.getDay();
+      return day >= 1 && day <= 5;
+    }
+
+    function nextWeekday(date) {
+      const result = new Date(date);
+
+      do {
+        result.setDate(result.getDate() + 1);
+      } while (!isWeekday(result));
+
+      return result;
+    }
+
+    function getTargetDate(timeValue) {
+      const [hours, minutes] = timeValue.split(":").map(Number);
+
+      const now = new Date();
+      let target = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+        hours,
+        minutes,
+        0,
+        0
+      );
+
+      if (!isWeekday(target)) {
+        while (!isWeekday(target)) {
+          target = nextWeekday(target);
+        }
+      } else if (target <= now) {
+        target = nextWeekday(target);
       }
 
-      if (evaNumber === "8000105") {
-        return "Frankfurt (Main) Hbf";
+      return target;
+    }
+
+    function getStatusText(delay) {
+      if (delay === null) return "Keine Prognose";
+
+      if (delay > 0) {
+        return delay + " Minuten Verspätung";
       }
 
-      return "Frankfurt Hbf";
+      if (delay < 0) {
+        return Math.abs(delay) + " Minuten früher";
+      }
+
+      return "Pünktlich";
+    }
+
+    function isCancelled(connection) {
+      return connection.cancelled === true;
+    }
+
+    function getConnectionArrival(connection) {
+      return connection.arrival?.time ||
+        connection.arrival?.timeSchedule ||
+        null;
+    }
+
+    function getConnectionDeparture(connection) {
+      return connection.departure?.time ||
+        connection.departure?.timeSchedule ||
+        null;
+    }
+
+    function renderConnection(connection, index) {
+      const departure = connection.departure || {};
+      const arrival = connection.arrival || {};
+
+      const departureDelay = getDelay(
+        departure.timeSchedule,
+        departure.time
+      );
+
+      const arrivalDelay = getDelay(
+        arrival.timeSchedule,
+        arrival.time
+      );
+
+      const departurePlatform =
+        departure.platform?.name || "Nicht angegeben";
+
+      const arrivalPlatform =
+        arrival.platform?.name || "Nicht angegeben";
+
+      const forecastArrival =
+        arrival.time || arrival.timeSchedule;
+
+      const forecastDeparture =
+        departure.time || departure.timeSchedule;
+
+      return `
+        <div class="departure">
+          <strong>
+            ${index + 1}. ${escapeHtml(connection.line || "Zug")}
+          </strong>
+
+          <p>
+            🚉 Hochheim:
+            <strong>${formatTime(forecastDeparture)} Uhr</strong><br>
+            <span class="muted">
+              Plan: ${formatTime(departure.timeSchedule)} Uhr
+              · Gleis ${escapeHtml(departurePlatform)}
+            </span>
+          </p>
+
+          <p>
+            🏙️ Frankfurt Hbf:
+            <strong class="arrival-time">
+              ${formatTime(forecastArrival)} Uhr
+            </strong><br>
+            <span class="muted">
+              Plan: ${formatTime(arrival.timeSchedule)} Uhr
+              · Gleis ${escapeHtml(arrivalPlatform)}
+            </span>
+          </p>
+
+          <p>
+            Fahrzeit laut Fahrplan:
+            <strong>${connection.scheduledDurationMin ?? "–"} Minuten</strong>
+            <br>
+            Aktuelle Fahrzeit:
+            <strong>${connection.forecastDurationMin ?? "–"} Minuten</strong>
+          </p>
+
+          <p class="muted">
+            Abfahrt: ${escapeHtml(getStatusText(departureDelay))}<br>
+            Ankunft: ${escapeHtml(getStatusText(arrivalDelay))}
+          </p>
+        </div>
+      `;
     }
 
     async function checkConnection() {
-      const arrival = arrivalInput.value;
+      const arrivalValue = arrivalInput.value;
 
-      if (!arrival) {
+      if (!arrivalValue) {
         statusBox.textContent =
           "Bitte wähle zuerst eine Ankunftszeit.";
         return;
@@ -237,10 +385,29 @@
       checkButton.disabled = true;
 
       statusBox.textContent =
-        "⏳ Aktuelle DB-Abfahrten werden abgerufen ...";
+        "⏳ Aktuelle Zugverbindungen werden abgerufen ...";
 
       try {
-        const response = await fetch(API_URL);
+        const targetDate = getTargetDate(arrivalValue);
+
+        const deadline = new Date(
+          targetDate.getTime() -
+          RESERVE_MINUTES * 60 * 1000
+        );
+
+        const searchStart = new Date(
+          deadline.getTime() -
+          SEARCH_WINDOW_MINUTES * 60 * 1000
+        );
+
+        const url = new URL(API_URL);
+
+        url.searchParams.set(
+          "timeStart",
+          searchStart.toISOString()
+        );
+
+        const response = await fetch(url.toString());
 
         if (!response.ok) {
           throw new Error(
@@ -251,152 +418,119 @@
 
         const data = await response.json();
 
-        if (!Array.isArray(data.departures)) {
+        if (!Array.isArray(data.connections)) {
           throw new Error(
-            "Die DB-Antwort enthält keine Abfahrtsliste."
+            "Die DB-Antwort enthält keine Verbindungen."
           );
         }
 
-        const matchingDepartures =
-          data.departures.filter(departure => {
+        // Nur nicht ausgefallene Verbindungen berücksichtigen.
+        const validConnections = data.connections.filter(
+          connection => {
+            if (isCancelled(connection)) return false;
 
-            const line =
-              departure.transport?.line?.name ||
-              departure.journeyInfo?.transportAtStart?.line?.name ||
-              "";
+            const arrivalTime =
+              getConnectionArrival(connection);
 
-            const via = departure.transport?.via || [];
+            const departureTime =
+              getConnectionDeparture(connection);
 
-            const destination =
-              departure.journeyInfo?.destination?.evaNumber;
+            if (!arrivalTime || !departureTime) return false;
 
-            const directionStops =
-              departure.transport?.direction?.stopPlaces || [];
+            const arrivalTimestamp = Date.parse(arrivalTime);
+            const departureTimestamp = Date.parse(departureTime);
 
-            const isTrain =
-              /^(S|RE|RB)\s*\d*/i.test(line);
+            if (
+              !Number.isFinite(arrivalTimestamp) ||
+              !Number.isFinite(departureTimestamp)
+            ) {
+              return false;
+            }
 
-            const reachesFrankfurt =
-              FRANKFURT_HBF_STOPS.includes(destination) ||
-              directionStops.some(stop =>
-                FRANKFURT_HBF_STOPS.includes(stop.evaNumber)
-              ) ||
-              via.some(stop =>
-                FRANKFURT_HBF_STOPS.includes(stop.evaNumber) &&
-                !stop.cancelled
-              );
-
-            return isTrain && reachesFrankfurt;
-          });
-
-        matchingDepartures.sort((a, b) =>
-          new Date(a.time || a.timeSchedule) -
-          new Date(b.time || b.timeSchedule)
+            // Zug muss vor dem Ankunftszeit-Limit ankommen.
+            return (
+              arrivalTimestamp <= deadline.getTime() &&
+              arrivalTimestamp > departureTimestamp
+            );
+          }
         );
 
+        // Die späteste noch rechtzeitige Ankunft zuerst.
+        validConnections.sort((a, b) =>
+          Date.parse(getConnectionArrival(b)) -
+          Date.parse(getConnectionArrival(a))
+        );
+
+        const bestConnections =
+          validConnections.slice(0, 3);
+
         let html = `
-          <h3>🚉 Verbindungen nach Frankfurt Hbf</h3>
+          <h3>🚉 Deine besten Zugverbindungen</h3>
 
           <p class="muted">
-            Gewünschte Ankunft: ${escapeHtml(arrival)} Uhr
+            Reisetag: ${escapeHtml(formatDate(targetDate))}
           </p>
 
           <p class="muted">
-            Berücksichtigt: S-Bahn, RE und RB
+            Gewünschte Ankunft: ${escapeHtml(arrivalValue)} Uhr
+            <br>
+            Späteste zulässige Ankunft:
+            ${formatTime(deadline.toISOString())} Uhr
           </p>
         `;
 
-        if (matchingDepartures.length === 0) {
+        if (bestConnections.length === 0) {
           html += `
             <div class="notice">
-              Aktuell wurden keine passenden Verbindungen
-              nach Frankfurt Hbf gefunden.
+              ⚠️ Es wurde keine passende Verbindung gefunden,
+              die deine gewünschte Ankunftszeit einschließlich
+              der 5-Minuten-Reserve einhält.
             </div>
           `;
         } else {
-          matchingDepartures.forEach((departure, index) => {
-            const scheduled = departure.timeSchedule;
-            const actual = departure.time;
+          html += `
+            <div class="success">
+              ✓ ${bestConnections.length} passende
+              Verbindung(en) gefunden.
+            </div>
+          `;
 
-            const delay = getDelay(scheduled, actual);
-
-            let delayText = "Pünktlich";
-
-            if (delay !== null && delay > 0) {
-              delayText = delay + " Minuten Verspätung";
-            } else if (delay !== null && delay < 0) {
-              delayText =
-                Math.abs(delay) + " Minuten früher";
-            }
-
-            const line =
-              departure.transport?.line?.name ||
-              departure.journeyInfo?.transportAtStart?.line?.name ||
-              "Zug";
-
-            const platform =
-              departure.platform?.name || "Nicht angegeben";
-
-            const destination =
-              departure.journeyInfo?.destination?.evaNumber;
-
-            const destinationName =
-              getDestinationName(destination);
-
-            const cancelled =
-              departure.cancelled === true ||
-              departure.status === "CANCELLED";
-
-            if (cancelled) {
-              delayText = "Ausgefallen";
-            }
-
-            html += `
-              <div class="departure">
-                <strong>
-                  ${index + 1}. ${escapeHtml(line)}
-                  · ${formatTime(actual || scheduled)} Uhr
-                </strong><br>
-
-                Planmäßige Abfahrt:
-                ${formatTime(scheduled)} Uhr<br>
-
-                Bahnsteig:
-                ${escapeHtml(platform)}<br>
-
-                Ziel:
-                ${escapeHtml(destinationName)}<br>
-
-                Status:
-                ${escapeHtml(delayText)}
-              </div>
-            `;
+          bestConnections.forEach((connection, index) => {
+            html += renderConnection(connection, index);
           });
         }
 
-        const disruptions =
-          data.messages?.disruptions || [];
+        // Nur Hinweise anzeigen, die erkennbar zur Strecke passen.
+        const allMessages = [
+          ...(data.messages?.notes || []),
+          ...(data.messages?.disruptions || [])
+        ];
 
-        disruptions.forEach(disruption => {
-          const description =
-            disruption.descriptions?.find(item =>
-              item.language === "deu"
-            );
+        const relevantMessages = allMessages.filter(message => {
+          const descriptions = message.descriptions || [];
 
-          if (description?.text) {
-            html += `
-              <div class="notice">
-                ⚠️ ${escapeHtml(description.text)}
-              </div>
-            `;
-          }
+          return descriptions.some(description => {
+            const text = description.text || "";
+
+            return /hochheim|frankfurt|s1|s2|re14/i.test(text);
+          });
         });
 
-        const notes = data.messages?.notes || [];
+        const uniqueMessages = [
+          ...new Map(
+            relevantMessages.map(message => [
+              message.disruptionID ||
+              message.disruptionCommunicationID ||
+              message.messageID ||
+              JSON.stringify(message),
+              message
+            ])
+          ).values()
+        ];
 
-        notes.forEach(note => {
+        uniqueMessages.forEach(message => {
           const description =
-            note.descriptions?.find(item =>
+            message.descriptions?.find(item =>
               item.language === "deu"
             );
 
@@ -411,15 +545,15 @@
 
         html += `
           <p class="muted">
-            Datenquelle: Deutsche Bahn Open Data ·
-            Abruf: ${new Date().toLocaleTimeString("de-DE")}
+            Datenquelle: Deutsche Bahn Open Data
+            <br>
+            Datenabruf: ${new Date().toLocaleTimeString("de-DE")}
           </p>
 
           <p class="muted">
-            Hinweis: Die angezeigten Abfahrten sind aktuelle
-            Echtzeitdaten. Die Berechnung der passenden
-            Verbindung zur gewünschten Ankunftszeit folgt
-            in einem späteren Entwicklungsschritt.
+            Die Auswahl basiert auf den aktuell gelieferten
+            Prognosezeiten. Die tatsächliche Verkehrslage
+            kann sich bis zur Abfahrt noch ändern.
           </p>
         `;
 
@@ -428,7 +562,8 @@
       } catch (error) {
         statusBox.innerHTML = `
           <div class="notice">
-            ❌ Die Abfahrtsdaten konnten nicht geladen werden.<br>
+            ❌ Die Verbindungen konnten nicht geladen werden.
+            <br>
             ${escapeHtml(error.message)}
           </div>
         `;
