@@ -223,14 +223,16 @@
         }
 
         const matchingDepartures = data.departures.filter(departure => {
-          const line = departure.transport?.line?.name;
-          const via = departure.transport?.via || [];
+          const line = departure.transport?.line?.name || "";
+const via = departure.transport?.via || [];
 
-          return line === "S1" &&
-            via.some(stop =>
-              stop.evaNumber === FRANKFURT_HBF_TIEF &&
-              !stop.cancelled
-            );
+const isTrain = /^(S|RE|RB)\s*\d*/i.test(line);
+
+return isTrain &&
+  via.some(stop =>
+    stop.evaNumber === FRANKFURT_HBF_TIEF &&
+    !stop.cancelled
+  );
         });
 
         matchingDepartures.sort((a, b) =>
