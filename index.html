@@ -1,0 +1,85 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10243a">
+  <title>Zug & Verkehr</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, sans-serif;
+      background: #eef2f6;
+      color: #17283a;
+    }
+    main {
+      max-width: 520px;
+      margin: 30px auto;
+      background: white;
+      padding: 24px;
+      border-radius: 20px;
+      box-shadow: 0 5px 25px #0001;
+    }
+    h1 { margin-top: 0; }
+    .route {
+      background: #f0f4f8;
+      padding: 20px;
+      border-radius: 14px;
+      line-height: 2.5;
+      font-weight: 600;
+    }
+    .reserve {
+      margin: 20px 0;
+      color: #526579;
+    }
+    button {
+      width: 100%;
+      padding: 17px;
+      border: 0;
+      border-radius: 12px;
+      background: #1769aa;
+      color: white;
+      font-size: 17px;
+      font-weight: 600;
+    }
+    #status {
+      margin-top: 18px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>🚆 Zug & Verkehr</h1>
+    <p>Dein persönlicher Pendel-Check</p>
+
+    <div class="route">
+      📍 Mommenheim<br>
+      ↓ Anfahrt zum Bahnhof<br>
+      🚉 Hochheim (Main)<br>
+      ↓ Zugverbindung<br>
+      🏙️ Frankfurt (Main) Hbf
+    </div>
+
+    <p class="reserve">⏱️ Zeitreserve: 5 Minuten</p>
+
+    <button onclick="checkConnection()">
+      Verbindung jetzt prüfen
+    </button>
+
+    <div id="status">
+      Bereit für den ersten Pendel-Check.
+    </div>
+  </main>
+
+  <script>
+    function checkConnection() {
+      document.getElementById("status").textContent =
+        "Prototyp gestartet. Echtzeitdaten werden in einem späteren Entwicklungsschritt angebunden.";
+    }
+  </script>
+</body>
+</html>
