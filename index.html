@@ -1,5 +1,4 @@
 
-
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -139,7 +138,10 @@
     </div>
 
     <div class="settings">
-      <label for="arrival">Gewünschte Ankunft in Frankfurt</label>
+      <label for="arrival">
+        Gewünschte Ankunft in Frankfurt
+      </label>
+
       <input type="time" id="arrival" value="08:45">
 
       <div class="days">
@@ -147,7 +149,9 @@
       </div>
     </div>
 
-    <p class="reserve">⏱️ Zeitreserve: 5 Minuten</p>
+    <p class="reserve">
+      ⏱️ Zeitreserve: 5 Minuten
+    </p>
 
     <button id="checkButton" onclick="checkConnection()">
       Verbindung jetzt prüfen
@@ -163,8 +167,8 @@
       "https://zug-verkehr-api.77versichert-drehung.workers.dev/departures";
 
     const FRANKFURT_HBF_STOPS = [
-      "8098105",
-      "8000105"
+      "8098105", // Frankfurt Hbf (tief)
+      "8000105"  // Frankfurt (Main) Hbf
     ];
 
     const arrivalInput = document.getElementById("arrival");
@@ -180,6 +184,16 @@
     arrivalInput.addEventListener("change", function() {
       localStorage.setItem("arrivalTime", this.value);
     });
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+      })[char]);
+    }
 
     function formatTime(value) {
       if (!value) return "Keine Angabe";
@@ -199,6 +213,18 @@
       );
     }
 
+    function getDestinationName(evaNumber) {
+      if (evaNumber === "8098105") {
+        return "Frankfurt Hbf (tief)";
+      }
+
+      if (evaNumber === "8000105") {
+        return "Frankfurt (Main) Hbf";
+      }
+
+      return "Frankfurt Hbf";
+    }
+
     async function checkConnection() {
       const arrival = arrivalInput.value;
 
@@ -209,6 +235,7 @@
       }
 
       checkButton.disabled = true;
+
       statusBox.textContent =
         "⏳ Aktuelle DB-Abfahrten werden abgerufen ...";
 
@@ -217,7 +244,8 @@
 
         if (!response.ok) {
           throw new Error(
-            "DB-Abfrage fehlgeschlagen: HTTP " + response.status
+            "DB-Abfrage fehlgeschlagen: HTTP " +
+            response.status
           );
         }
 
@@ -229,48 +257,67 @@
           );
         }
 
-        const matchingDepartures = data.departures.filter(departure => {
-          const line = departure.transport?.line?.name || "";
-          const via = departure.transport?.via || [];
-          const destination =
-            departure.journeyInfo?.destination?.evaNumber;
+        const matchingDepartures =
+          data.departures.filter(departure => {
 
-          const isTrain = /^(S|RE|RB)\s*\d*/i.test(line);
+            const line =
+              departure.transport?.line?.name ||
+              departure.journeyInfo?.transportAtStart?.line?.name ||
+              "";
 
-          const servesFrankfurt =
-            FRANKFURT_HBF_STOPS.includes(destination) ||
-            via.some(stop =>
-              FRANKFURT_HBF_STOPS.includes(stop.evaNumber) &&
-              !stop.cancelled
-            );
+            const via = departure.transport?.via || [];
 
-          return isTrain && servesFrankfurt;
-        });
+            const destination =
+              departure.journeyInfo?.destination?.evaNumber;
+
+            const directionStops =
+              departure.transport?.direction?.stopPlaces || [];
+
+            const isTrain =
+              /^(S|RE|RB)\s*\d*/i.test(line);
+
+            const reachesFrankfurt =
+              FRANKFURT_HBF_STOPS.includes(destination) ||
+              directionStops.some(stop =>
+                FRANKFURT_HBF_STOPS.includes(stop.evaNumber)
+              ) ||
+              via.some(stop =>
+                FRANKFURT_HBF_STOPS.includes(stop.evaNumber) &&
+                !stop.cancelled
+              );
+
+            return isTrain && reachesFrankfurt;
+          });
 
         matchingDepartures.sort((a, b) =>
           new Date(a.time || a.timeSchedule) -
           new Date(b.time || b.timeSchedule)
         );
 
-        const topThree = matchingDepartures.slice(0, 3);
-
         let html = `
           <h3>🚉 Verbindungen nach Frankfurt Hbf</h3>
+
           <p class="muted">
-            Gewünschte Ankunft: ${arrival} Uhr
+            Gewünschte Ankunft: ${escapeHtml(arrival)} Uhr
+          </p>
+
+          <p class="muted">
+            Berücksichtigt: S-Bahn, RE und RB
           </p>
         `;
 
-        if (topThree.length === 0) {
+        if (matchingDepartures.length === 0) {
           html += `
             <div class="notice">
-              Aktuell wurden keine passenden Zugabfahrten gefunden.
+              Aktuell wurden keine passenden Verbindungen
+              nach Frankfurt Hbf gefunden.
             </div>
           `;
         } else {
-          topThree.forEach((departure, index) => {
+          matchingDepartures.forEach((departure, index) => {
             const scheduled = departure.timeSchedule;
             const actual = departure.time;
+
             const delay = getDelay(scheduled, actual);
 
             let delayText = "Pünktlich";
@@ -282,43 +329,50 @@
                 Math.abs(delay) + " Minuten früher";
             }
 
+            const line =
+              departure.transport?.line?.name ||
+              departure.journeyInfo?.transportAtStart?.line?.name ||
+              "Zug";
+
             const platform =
               departure.platform?.name || "Nicht angegeben";
 
-            const line =
-              departure.transport?.line?.name || "Zug";
+            const destination =
+              departure.journeyInfo?.destination?.evaNumber;
+
+            const destinationName =
+              getDestinationName(destination);
+
+            const cancelled =
+              departure.cancelled === true ||
+              departure.status === "CANCELLED";
+
+            if (cancelled) {
+              delayText = "Ausgefallen";
+            }
 
             html += `
               <div class="departure">
                 <strong>
-                  ${index + 1}. ${line} ·
-                  ${formatTime(actual || scheduled)} Uhr
+                  ${index + 1}. ${escapeHtml(line)}
+                  · ${formatTime(actual || scheduled)} Uhr
                 </strong><br>
+
                 Planmäßige Abfahrt:
                 ${formatTime(scheduled)} Uhr<br>
-                Bahnsteig: ${platform}<br>
-                Status: ${delayText}
+
+                Bahnsteig:
+                ${escapeHtml(platform)}<br>
+
+                Ziel:
+                ${escapeHtml(destinationName)}<br>
+
+                Status:
+                ${escapeHtml(delayText)}
               </div>
             `;
           });
         }
-
-        const notes = data.messages?.notes || [];
-
-        notes.forEach(note => {
-          const description =
-            note.descriptions?.find(item =>
-              item.language === "deu"
-            );
-
-          if (description?.text) {
-            html += `
-              <div class="notice">
-                ⚠️ ${description.text}
-              </div>
-            `;
-          }
-        });
 
         const disruptions =
           data.messages?.disruptions || [];
@@ -332,7 +386,24 @@
           if (description?.text) {
             html += `
               <div class="notice">
-                ⚠️ ${description.text}
+                ⚠️ ${escapeHtml(description.text)}
+              </div>
+            `;
+          }
+        });
+
+        const notes = data.messages?.notes || [];
+
+        notes.forEach(note => {
+          const description =
+            note.descriptions?.find(item =>
+              item.language === "deu"
+            );
+
+          if (description?.text) {
+            html += `
+              <div class="notice">
+                ⚠️ ${escapeHtml(description.text)}
               </div>
             `;
           }
@@ -343,9 +414,12 @@
             Datenquelle: Deutsche Bahn Open Data ·
             Abruf: ${new Date().toLocaleTimeString("de-DE")}
           </p>
+
           <p class="muted">
-            Hinweis: Die drei nächsten passenden Abfahrten
-            sind noch keine geprüften Ankunftsverbindungen.
+            Hinweis: Die angezeigten Abfahrten sind aktuelle
+            Echtzeitdaten. Die Berechnung der passenden
+            Verbindung zur gewünschten Ankunftszeit folgt
+            in einem späteren Entwicklungsschritt.
           </p>
         `;
 
@@ -355,7 +429,7 @@
         statusBox.innerHTML = `
           <div class="notice">
             ❌ Die Abfahrtsdaten konnten nicht geladen werden.<br>
-            ${error.message}
+            ${escapeHtml(error.message)}
           </div>
         `;
       } finally {
