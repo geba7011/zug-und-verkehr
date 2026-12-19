@@ -162,7 +162,7 @@
     const API_URL =
       "https://zug-verkehr-api.77versichert-drehung.workers.dev/departures";
 
-    const FRANKFURT_HBF_TIEF = "8098105";
+const FRANKFURT_HBF_STOPS = ["8098105", "8000105"];
 
     const arrivalInput = document.getElementById("arrival");
     const statusBox = document.getElementById("status");
@@ -230,7 +230,7 @@ const isTrain = /^(S|RE|RB)\s*\d*/i.test(line);
 
 return isTrain &&
   via.some(stop =>
-    stop.evaNumber === FRANKFURT_HBF_TIEF &&
+FRANKFURT_HBF_STOPS.includes(stop.evaNumber) &&
     !stop.cancelled
   );
         });
