@@ -10,7 +10,9 @@ const DB_API_BASE =
 
 const RMV_API_BASE = "https://www.rmv.de/hapi";
 
-const VERSION = "0.6.6";
+const TOMTOM_API_BASE = "https://api.tomtom.com";
+
+const VERSION = "0.7.0";
 
 const STATIONS = {
   hochheim: "8002872",
@@ -24,40 +26,19 @@ const STATIONS = {
 
 function fixMojibake(value) {
   if (typeof value !== "string") return value;
-
   if (!/[ÃÂâ]/.test(value)) return value;
 
   try {
     const bytes = [];
 
     const cp1252 = {
-      "€": 0x80,
-      "‚": 0x82,
-      "ƒ": 0x83,
-      "„": 0x84,
-      "…": 0x85,
-      "†": 0x86,
-      "‡": 0x87,
-      "ˆ": 0x88,
-      "‰": 0x89,
-      "Š": 0x8A,
-      "‹": 0x8B,
-      "Œ": 0x9C,
-      "œ": 0x9C,
-      "Ž": 0x8E,
-      "‘": 0x91,
-      "’": 0x92,
-      "“": 0x93,
-      "”": 0x94,
-      "•": 0x95,
-      "–": 0x96,
-      "—": 0x97,
-      "˜": 0x98,
-      "™": 0x99,
-      "š": 0x9A,
-      "›": 0x9B,
-      "ž": 0x9E,
-      "Ÿ": 0x9F
+      "€": 0x80, "‚": 0x82, "ƒ": 0x83, "„": 0x84,
+      "…": 0x85, "†": 0x86, "‡": 0x87, "ˆ": 0x88,
+      "‰": 0x89, "Š": 0x8A, "‹": 0x8B, "Œ": 0x9C,
+      "œ": 0x9C, "Ž": 0x8E, "‘": 0x91, "’": 0x92,
+      "“": 0x93, "”": 0x94, "•": 0x95, "–": 0x96,
+      "—": 0x97, "˜": 0x98, "™": 0x99, "š": 0x9A,
+      "›": 0x9B, "ž": 0x9E, "Ÿ": 0x9F
     };
 
     const chars = Array.from(value);
@@ -66,8 +47,6 @@ function fixMojibake(value) {
       const char = chars[i];
       const code = char.codePointAt(0);
 
-      // Sonderfall: "Ãœ" kann als zwei Unicode-Zeichen
-      // vorliegen. Das zweite Zeichen steht hier für Byte 0x9C.
       if (
         chars[i - 1] === "Ã" &&
         (char === "Ü" || char === "Œ" || char === "œ")
@@ -89,11 +68,8 @@ function fixMojibake(value) {
       fatal: true
     }).decode(new Uint8Array(bytes));
 
-    const oldMarkers =
-      (value.match(/[ÃÂâ]/g) || []).length;
-
-    const newMarkers =
-      (repaired.match(/[ÃÂâ]/g) || []).length;
+    const oldMarkers = (value.match(/[ÃÂâ]/g) || []).length;
+    const newMarkers = (repaired.match(/[ÃÂâ]/g) || []).length;
 
     return newMarkers < oldMarkers ? repaired : value;
   } catch {
@@ -101,12 +77,8 @@ function fixMojibake(value) {
   }
 }
 
-// Rekursive Reparatur aller Zeichenketten in einem Objekt.
-// Das Originalobjekt wird nicht verändert.
 function repairObjectStrings(value) {
-  if (typeof value === "string") {
-    return fixMojibake(value);
-  }
+  if (typeof value === "string") return fixMojibake(value);
 
   if (Array.isArray(value)) {
     return value.map(repairObjectStrings);
@@ -114,11 +86,9 @@ function repairObjectStrings(value) {
 
   if (value && typeof value === "object") {
     const result = {};
-
     for (const [key, item] of Object.entries(value)) {
       result[key] = repairObjectStrings(item);
     }
-
     return result;
   }
 
@@ -137,12 +107,8 @@ function formatTime(value) {
 }
 
 function timeMinutes(value) {
-  if (!value || !/^\d{2}:\d{2}/.test(value)) {
-    return null;
-  }
-
+  if (!value || !/^\d{2}:\d{2}/.test(value)) return null;
   const [hours, minutes] = value.split(":").map(Number);
-
   return hours * 60 + minutes;
 }
 
@@ -153,7 +119,6 @@ function differenceMinutes(start, end) {
   if (a === null || b === null) return null;
 
   let difference = b - a;
-
   if (difference < 0) difference += 1440;
 
   return difference;
@@ -166,7 +131,6 @@ function calculateDelay(scheduled, realtime) {
   if (a === null || b === null) return null;
 
   let difference = b - a;
-
   if (difference < -720) difference += 1440;
   if (difference > 720) difference -= 1440;
 
@@ -182,9 +146,7 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") {
-      return new Response(null, {
-        headers: corsHeaders
-      });
+      return new Response(null, { headers: corsHeaders });
     }
 
     const allowed = [
@@ -195,7 +157,8 @@ export default {
       "/connections",
       "/rmv-test",
       "/rmv-departures",
-      "/rmv-journey"
+      "/rmv-journey",
+      "/tomtom-route"
     ];
 
     if (
@@ -214,6 +177,159 @@ export default {
         service: "zug-verkehr-api",
         version: VERSION
       });
+    }
+
+    // ==================================================
+    // TomTom Routing API
+    // ==================================================
+
+    if (url.pathname === "/tomtom-route") {
+      if (!env.TOMTOM_API_KEY) {
+        return json({
+          status: "TomTom-Zugangsdaten fehlen",
+          expectedSecret: "TOMTOM_API_KEY",
+          version: VERSION
+        }, 500);
+      }
+
+      try {
+        const originQuery =
+          url.searchParams.get("origin") ||
+          "Mommenheim, Rheinland-Pfalz, Germany";
+
+        // Startort über TomTom geocodieren
+        const originUrl = new URL(
+          `${TOMTOM_API_BASE}/search/2/geocode/` +
+          encodeURIComponent(originQuery) + ".json"
+        );
+
+        originUrl.searchParams.set("key", env.TOMTOM_API_KEY);
+        originUrl.searchParams.set("countrySet", "DE");
+        originUrl.searchParams.set("limit", "1");
+        originUrl.searchParams.set("language", "de-DE");
+
+        const originResponse = await fetch(originUrl);
+
+        if (!originResponse.ok) {
+          return json({
+            status: "TomTom-Ortssuche fehlgeschlagen",
+            httpStatus: originResponse.status,
+            version: VERSION
+          }, 502);
+        }
+
+        const originData = await originResponse.json();
+        const origin = originData.results?.[0];
+
+        if (
+          !origin ||
+          !Number.isFinite(origin.position?.lat) ||
+          !Number.isFinite(origin.position?.lon)
+        ) {
+          return json({
+            status: "Startort konnte nicht gefunden werden",
+            originQuery,
+            version: VERSION
+          }, 404);
+        }
+
+        // Bahnhof Hochheim (Main)
+        const destination = {
+          name: "Bahnhof Hochheim (Main)",
+          address: "Bahnhof Hochheim am Main, Deutschland",
+          lat: 50.00435,
+          lon: 8.34953
+        };
+
+        const locations =
+          origin.position.lat + "," + origin.position.lon + ":" +
+          destination.lat + "," + destination.lon;
+
+        const routeUrl = new URL(
+          `${TOMTOM_API_BASE}/routing/1/calculateRoute/` +
+          locations + "/json"
+        );
+
+        routeUrl.searchParams.set("key", env.TOMTOM_API_KEY);
+        routeUrl.searchParams.set("traffic", "true");
+        routeUrl.searchParams.set("routeType", "fastest");
+        routeUrl.searchParams.set("travelMode", "car");
+        routeUrl.searchParams.set("routeRepresentation", "polyline");
+        routeUrl.searchParams.set("sectionType", "traffic");
+        routeUrl.searchParams.set("computeTravelTimeFor", "all");
+        routeUrl.searchParams.set("language", "de-DE");
+
+        const routeResponse = await fetch(routeUrl);
+
+        if (!routeResponse.ok) {
+          return json({
+            status: "TomTom-Routenberechnung fehlgeschlagen",
+            httpStatus: routeResponse.status,
+            version: VERSION
+          }, 502);
+        }
+
+        const routeData = await routeResponse.json();
+        const route = routeData.routes?.[0];
+
+        if (!route?.summary) {
+          return json({
+            status: "TomTom hat keine Route geliefert",
+            version: VERSION
+          }, 502);
+        }
+
+        const points = (route.legs || []).flatMap(leg =>
+          (leg.points || []).map(point => ({
+            lat: point.latitude,
+            lon: point.longitude
+          }))
+        );
+
+        return json({
+          status: "TomTom-Routenberechnung erfolgreich",
+          service: "calculateRoute",
+          version: VERSION,
+          trafficEnabled: true,
+
+          origin: {
+            query: originQuery,
+            address: origin.address?.freeformAddress || originQuery,
+            position: origin.position
+          },
+
+          destination: {
+            name: destination.name,
+            address: destination.address,
+            position: {
+              lat: destination.lat,
+              lon: destination.lon
+            }
+          },
+
+          route: {
+            distanceMeters: route.summary.lengthInMeters ?? null,
+            travelTimeSeconds: route.summary.travelTimeInSeconds ?? null,
+            trafficDelaySeconds: route.summary.trafficDelayInSeconds ?? null,
+            noTrafficTravelTimeSeconds:
+              route.summary.noTrafficTravelTimeInSeconds ?? null,
+            historicTrafficTravelTimeSeconds:
+              route.summary.historicTrafficTravelTimeSeconds ?? null,
+            liveTrafficTravelTimeSeconds:
+              route.summary.liveTrafficIncidentsTravelTimeSeconds ?? null,
+            departureTime: route.summary.departureTime ?? null,
+            arrivalTime: route.summary.arrivalTime ?? null,
+            points,
+            trafficSections: route.sections || []
+          }
+        });
+      } catch (error) {
+        return json({
+          status: "TomTom-Routenabfrage fehlgeschlagen",
+          details: error.message,
+          version: VERSION
+        }, 502);
+      }
     }
 
     // ==================================================
@@ -238,14 +354,9 @@ export default {
           const input =
             url.searchParams.get("input") || "Hochheim";
 
-          const rmvUrl = new URL(
-            `${RMV_API_BASE}/location.name`
-          );
+          const rmvUrl = new URL(`${RMV_API_BASE}/location.name`);
 
-          rmvUrl.searchParams.set(
-            "accessId",
-            env.RMV_ACCESS_ID
-          );
+          rmvUrl.searchParams.set("accessId", env.RMV_ACCESS_ID);
           rmvUrl.searchParams.set("input", input);
           rmvUrl.searchParams.set("format", "json");
 
@@ -278,32 +389,26 @@ export default {
           const date = url.searchParams.get("date");
           const time = url.searchParams.get("time");
 
-          const berlinNow = new Intl.DateTimeFormat(
-            "en-GB",
-            {
-              timeZone: "Europe/Berlin",
-              year: "numeric",
-              month: "2-digit",
-              day: "2-digit",
-              hour: "2-digit",
-              minute: "2-digit",
-              hourCycle: "h23"
-            }
-          ).formatToParts(new Date());
+          const berlinNow = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Europe/Berlin",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23"
+          }).formatToParts(new Date());
 
           const parts = {};
-
           for (const part of berlinNow) {
             parts[part.type] = part.value;
           }
 
           const requestedDate =
-            date ||
-            `${parts.year}-${parts.month}-${parts.day}`;
+            date || `${parts.year}-${parts.month}-${parts.day}`;
 
           const requestedTime =
-            time ||
-            `${parts.hour}:${parts.minute}`;
+            time || `${parts.hour}:${parts.minute}`;
 
           const duration = Number(
             url.searchParams.get("duration") || 180
@@ -334,29 +439,15 @@ export default {
             }, 400);
           }
 
-          const rmvUrl = new URL(
-            `${RMV_API_BASE}/departureBoard`
-          );
+          const rmvUrl = new URL(`${RMV_API_BASE}/departureBoard`);
 
-          rmvUrl.searchParams.set(
-            "accessId",
-            env.RMV_ACCESS_ID
-          );
-          rmvUrl.searchParams.set(
-            "id",
-            STATIONS.hochheimRMV
-          );
+          rmvUrl.searchParams.set("accessId", env.RMV_ACCESS_ID);
+          rmvUrl.searchParams.set("id", STATIONS.hochheimRMV);
           rmvUrl.searchParams.set("date", requestedDate);
           rmvUrl.searchParams.set("time", requestedTime);
-          rmvUrl.searchParams.set(
-            "duration",
-            String(duration)
-          );
+          rmvUrl.searchParams.set("duration", String(duration));
           rmvUrl.searchParams.set("maxJourneys", "100");
-          rmvUrl.searchParams.set(
-            "rtMode",
-            "SERVER_DEFAULT"
-          );
+          rmvUrl.searchParams.set("rtMode", "SERVER_DEFAULT");
           rmvUrl.searchParams.set("format", "json");
 
           const response = await fetch(rmvUrl);
@@ -428,28 +519,16 @@ export default {
             ).toUpperCase().replace(/\s/g, "");
           }
 
-          // 1. Abfahrtsboard abrufen
+          const departureUrl =
+            new URL(`${RMV_API_BASE}/departureBoard`);
 
-          const departureUrl = new URL(
-            `${RMV_API_BASE}/departureBoard`
-          );
-
-          departureUrl.searchParams.set(
-            "accessId",
-            env.RMV_ACCESS_ID
-          );
-          departureUrl.searchParams.set(
-            "id",
-            STATIONS.hochheimRMV
-          );
+          departureUrl.searchParams.set("accessId", env.RMV_ACCESS_ID);
+          departureUrl.searchParams.set("id", STATIONS.hochheimRMV);
           departureUrl.searchParams.set("date", date);
           departureUrl.searchParams.set("time", time);
           departureUrl.searchParams.set("duration", "30");
           departureUrl.searchParams.set("maxJourneys", "100");
-          departureUrl.searchParams.set(
-            "rtMode",
-            "SERVER_DEFAULT"
-          );
+          departureUrl.searchParams.set("rtMode", "SERVER_DEFAULT");
           departureUrl.searchParams.set("format", "json");
 
           const departureResponse = await fetch(departureUrl);
@@ -465,12 +544,8 @@ export default {
           const departureOriginal =
             await departureResponse.json();
 
-          const departures =
-            departureOriginal.Departure || [];
-
-          const requestedLine =
-            line.toUpperCase().replace(/\s/g, "");
-
+          const departures = departureOriginal.Departure || [];
+          const requestedLine = line.toUpperCase().replace(/\s/g, "");
           const requestedTime = `${time}:00`;
 
           const matches = departures.filter(item =>
@@ -486,7 +561,6 @@ export default {
               requestedDate: date,
               requestedTime: time,
               requestedLine: line,
-
               availableDepartures: departures
                 .filter(item =>
                   getDepartureLine(item) === requestedLine
@@ -495,11 +569,8 @@ export default {
                   time: item.time || null,
                   realtime: item.rtTime || null,
                   line: getDepartureLine(item),
-                  direction: fixMojibake(
-                    item.direction || null
-                  )
+                  direction: fixMojibake(item.direction || null)
                 })),
-
               version: VERSION
             }, 404);
           }
@@ -513,9 +584,7 @@ export default {
               matches: matches.map(item => ({
                 time: item.time || null,
                 realtime: item.rtTime || null,
-                direction: fixMojibake(
-                  item.direction || null
-                )
+                direction: fixMojibake(item.direction || null)
               })),
               version: VERSION
             }, 409);
@@ -524,16 +593,10 @@ export default {
           const selected = matches[0];
           const journeyRef = selected.JourneyDetailRef.ref;
 
-          // 2. JourneyDetail abrufen
+          const journeyUrl =
+            new URL(`${RMV_API_BASE}/journeyDetail`);
 
-          const journeyUrl = new URL(
-            `${RMV_API_BASE}/journeyDetail`
-          );
-
-          journeyUrl.searchParams.set(
-            "accessId",
-            env.RMV_ACCESS_ID
-          );
+          journeyUrl.searchParams.set("accessId", env.RMV_ACCESS_ID);
           journeyUrl.searchParams.set("id", journeyRef);
           journeyUrl.searchParams.set("date", date);
           journeyUrl.searchParams.set("format", "json");
@@ -548,35 +611,21 @@ export default {
             }, 502);
           }
 
-          // Unveränderte Originaldaten sichern.
-          const journeyOriginal =
-            await journeyResponse.json();
-
-          // Reparierte Kopie für die Verarbeitung.
-          const journeyData =
-            repairObjectStrings(journeyOriginal);
-
+          const journeyOriginal = await journeyResponse.json();
+          const journeyData = repairObjectStrings(journeyOriginal);
           const stops = journeyData.Stops?.Stop || [];
-
-          // 3. Hochheim und Frankfurt finden
 
           const hochheimIndex = stops.findIndex(stop =>
             String(stop.extId) === STATIONS.hochheimRMV
           );
 
-          const frankfurtIndex = stops.findIndex(
-            (stop, index) =>
-              hochheimIndex !== -1 &&
-              index > hochheimIndex &&
-              ["3000010", "3007010"].includes(
-                String(stop.extId)
-              )
+          const frankfurtIndex = stops.findIndex((stop, index) =>
+            hochheimIndex !== -1 &&
+            index > hochheimIndex &&
+            ["3000010", "3007010"].includes(String(stop.extId))
           );
 
-          if (
-            hochheimIndex === -1 ||
-            frankfurtIndex === -1
-          ) {
+          if (hochheimIndex === -1 || frankfurtIndex === -1) {
             return json({
               status: "Fahrtverlauf erhalten, Zielhalt nicht eindeutig gefunden",
               requestedDate: date,
@@ -593,23 +642,14 @@ export default {
           const hochheim = stops[hochheimIndex];
           const frankfurt = stops[frankfurtIndex];
 
-          // 4. Zeiten
-
           const departureScheduled =
-            hochheim.depTime ||
-            selected.time ||
-            null;
+            hochheim.depTime || selected.time || null;
 
           const departureRealtime =
-            hochheim.rtDepTime ||
-            selected.rtTime ||
-            null;
+            hochheim.rtDepTime || selected.rtTime || null;
 
-          const arrivalScheduled =
-            frankfurt.arrTime || null;
-
-          const arrivalRealtime =
-            frankfurt.rtArrTime || null;
+          const arrivalScheduled = frankfurt.arrTime || null;
+          const arrivalRealtime = frankfurt.rtArrTime || null;
 
           const departureDelay = calculateDelay(
             departureScheduled,
@@ -634,10 +674,7 @@ export default {
 
           const realtimeDuration =
             departureRealtime && arrivalRealtime
-              ? differenceMinutes(
-                  departureRealtime,
-                  arrivalRealtime
-                )
+              ? differenceMinutes(departureRealtime, arrivalRealtime)
               : null;
 
           const actualDuration =
@@ -645,25 +682,17 @@ export default {
               ? realtimeDuration
               : scheduledDuration;
 
-          // 5. Gleise
-
           const departurePlatformRealtime =
-            hochheim.rtDepTrack ||
-            selected.rtTrack ||
-            null;
+            hochheim.rtDepTrack || selected.rtTrack || null;
 
           const departurePlatform =
-            departurePlatformRealtime ||
-            hochheim.depTrack ||
-            null;
+            departurePlatformRealtime || hochheim.depTrack || null;
 
           const arrivalPlatformRealtime =
             frankfurt.rtArrTrack || null;
 
           const arrivalPlatform =
-            arrivalPlatformRealtime ||
-            frankfurt.arrTrack ||
-            null;
+            arrivalPlatformRealtime || frankfurt.arrTrack || null;
 
           const departurePlatformChanged =
             !!departurePlatformRealtime &&
@@ -675,49 +704,29 @@ export default {
             !!frankfurt.arrTrack &&
             arrivalPlatformRealtime !== frankfurt.arrTrack;
 
-          // 6. Haltestellen
-
           const routeStops = stops
             .slice(hochheimIndex, frankfurtIndex + 1)
             .map(stop => ({
               name: stop.name || null,
               stationId: stop.extId || null,
 
-              arrival: formatTime(
-                stop.rtArrTime || stop.arrTime
-              ),
+              arrival: formatTime(stop.rtArrTime || stop.arrTime),
+              departure: formatTime(stop.rtDepTime || stop.depTime),
 
-              departure: formatTime(
-                stop.rtDepTime || stop.depTime
-              ),
+              arrivalScheduled: formatTime(stop.arrTime),
+              departureScheduled: formatTime(stop.depTime),
 
-              arrivalScheduled:
-                formatTime(stop.arrTime),
-
-              departureScheduled:
-                formatTime(stop.depTime),
-
-              arrivalRealtime:
-                formatTime(stop.rtArrTime),
-
-              departureRealtime:
-                formatTime(stop.rtDepTime),
+              arrivalRealtime: formatTime(stop.rtArrTime),
+              departureRealtime: formatTime(stop.rtDepTime),
 
               arrivalPlatform:
-                stop.rtArrTrack ||
-                stop.arrTrack ||
-                null,
+                stop.rtArrTrack || stop.arrTrack || null,
 
               departurePlatform:
-                stop.rtDepTrack ||
-                stop.depTrack ||
-                null
+                stop.rtDepTrack || stop.depTrack || null
             }));
 
-          // 7. Störungsmeldungen
-
-          const rawMessages =
-            journeyData.Messages?.Message || [];
+          const rawMessages = journeyData.Messages?.Message || [];
 
           const disruptions = rawMessages.map(message => ({
             id: message.id || null,
@@ -741,30 +750,22 @@ export default {
             validUntilDate: message.eDate || null,
             validUntilTime: message.eTime || null,
 
-            affectedStops: (
-              message.affectedStops?.StopLocation || []
-            ).map(stop => ({
-              name: stop.name || null,
-              id: stop.extId || null
-            })),
+            affectedStops:
+              (message.affectedStops?.StopLocation || []).map(stop => ({
+                name: stop.name || null,
+                id: stop.extId || null
+              })),
 
-            routeIndexFrom:
-              message.routeIdxFrom ?? null,
+            routeIndexFrom: message.routeIdxFrom ?? null,
+            routeIndexTo: message.routeIdxTo ?? null,
 
-            routeIndexTo:
-              message.routeIdxTo ?? null,
-
-            links: (
-              message.channel || []
-            ).flatMap(channel =>
+            links: (message.channel || []).flatMap(channel =>
               (channel.url || []).map(link => ({
                 name: link.name || null,
                 url: link.url || null
               }))
             )
           }));
-
-          // 8. Produkt und Betreiber
 
           const product =
             journeyData.Product?.[0] ||
@@ -777,13 +778,10 @@ export default {
             null;
 
           const arrivalStationName =
-            frankfurt.name ||
-            "Frankfurt (Main) Hbf";
+            frankfurt.name || "Frankfurt (Main) Hbf";
 
           const isDeepStation =
             String(frankfurt.extId) === "3007010";
-
-          // 9. Ergebnis
 
           return json({
             status: "success",
@@ -792,18 +790,14 @@ export default {
 
             journey: {
               line: getDepartureLine(selected),
-
-              productNumber:
-                product?.num || null,
+              productNumber: product?.num || null,
 
               displayNumber:
                 product?.displayNumber ||
                 product?.name ||
                 getDepartureLine(selected),
 
-              rmvMatchId:
-                product?.matchId || null,
-
+              rmvMatchId: product?.matchId || null,
               operator,
 
               routeValidation: {
@@ -811,106 +805,54 @@ export default {
                 frankfurtFoundAfterHochheim: true,
                 hochheimIndex,
                 frankfurtIndex,
-                destinationStationId:
-                  frankfurt.extId || null
+                destinationStationId: frankfurt.extId || null
               },
 
-              direction:
-                selected.direction || null,
-
-              journeyStatus:
-                selected.JourneyStatus || null,
-
-              prognosisType:
-                selected.prognosisType || null,
+              direction: selected.direction || null,
+              journeyStatus: selected.JourneyStatus || null,
+              prognosisType: selected.prognosisType || null,
 
               departure: {
-                station:
-                  hochheim.name ||
-                  "Hochheim (Main) Bf",
-
-                scheduled:
-                  formatTime(departureScheduled),
-
-                realtime:
-                  formatTime(departureRealtime),
-
-                actual:
-                  formatTime(departureActual),
-
+                station: hochheim.name || "Hochheim (Main) Bf",
+                scheduled: formatTime(departureScheduled),
+                realtime: formatTime(departureRealtime),
+                actual: formatTime(departureActual),
                 delayMinutes: departureDelay,
-
-                platformScheduled:
-                  hochheim.depTrack || null,
-
-                platformRealtime:
-                  departurePlatformRealtime,
-
+                platformScheduled: hochheim.depTrack || null,
+                platformRealtime: departurePlatformRealtime,
                 platform: departurePlatform,
-
-                platformChanged:
-                  departurePlatformChanged,
-
-                realtimeAvailable:
-                  !!departureRealtime
+                platformChanged: departurePlatformChanged,
+                realtimeAvailable: !!departureRealtime
               },
 
               arrival: {
                 station: arrivalStationName,
-
-                stationId:
-                  frankfurt.extId || null,
-
+                stationId: frankfurt.extId || null,
                 stationType: isDeepStation
                   ? "Frankfurt Hbf tief"
                   : "Frankfurt Hbf",
 
-                scheduled:
-                  formatTime(arrivalScheduled),
-
-                realtime:
-                  formatTime(arrivalRealtime),
-
-                actual:
-                  formatTime(arrivalActual),
-
+                scheduled: formatTime(arrivalScheduled),
+                realtime: formatTime(arrivalRealtime),
+                actual: formatTime(arrivalActual),
                 delayMinutes: arrivalDelay,
 
-                platformScheduled:
-                  frankfurt.arrTrack || null,
-
-                platformRealtime:
-                  arrivalPlatformRealtime,
-
+                platformScheduled: frankfurt.arrTrack || null,
+                platformRealtime: arrivalPlatformRealtime,
                 platform: arrivalPlatform,
-
-                platformChanged:
-                  arrivalPlatformChanged,
-
-                realtimeAvailable:
-                  !!arrivalRealtime
+                platformChanged: arrivalPlatformChanged,
+                realtimeAvailable: !!arrivalRealtime
               },
 
               durationMinutes: actualDuration,
-
-              scheduledDurationMinutes:
-                scheduledDuration,
-
-              realtimeDurationMinutes:
-                realtimeDuration,
-
+              scheduledDurationMinutes: scheduledDuration,
+              realtimeDurationMinutes: realtimeDuration,
               stops: routeStops,
-
-              disruptionCount:
-                disruptions.length,
-
+              disruptionCount: disruptions.length,
               disruptions
             },
 
-            // Reparierte RMV-Rohdaten
             rawJourney: journeyData,
-
-            // Unveränderte RMV-Rohdaten zur Diagnose
             rawJourneyOriginal: journeyOriginal
           });
         }
@@ -960,12 +902,10 @@ export default {
         stopPlaceOrStation: {
           evaNumbers: [evaNumber]
         },
-
         timeWindow: {
           timeStart,
           timeEnd
         },
-
         maxViaStops: 20,
         maxEntriesPerTransportType: 30,
         languages: ["deu"]
@@ -975,13 +915,11 @@ export default {
         `${DB_API_BASE}/${type}`,
         {
           method: "POST",
-
           headers: {
             "DB-Client-Id": env.DB_CLIENT_ID,
             "DB-Api-Key": env.DB_API_KEY,
             "Content-Type": "application/json"
           },
-
           body: JSON.stringify(body)
         }
       );
@@ -1007,13 +945,11 @@ export default {
 
     function journeyData(item) {
       const transport = item.transport || {};
-
       const startTransport =
         item.journeyInfo?.transportAtStart || {};
 
       return {
-        journeyId:
-          item.journeyId || null,
+        journeyId: item.journeyId || null,
 
         journeyNumber:
           transport.journeyNumber ??
@@ -1042,17 +978,11 @@ export default {
         scheduledStartTime:
           item.journeyInfo?.scheduledStartTime || null,
 
-        origin:
-          item.journeyInfo?.origin?.evaNumber || null,
-
-        destination:
-          item.journeyInfo?.destination?.evaNumber || null,
+        origin: item.journeyInfo?.origin?.evaNumber || null,
+        destination: item.journeyInfo?.destination?.evaNumber || null,
 
         arrivalTime: getItemTime(item),
-
-        evaNumber:
-          item.evaNumber || null,
-
+        evaNumber: item.evaNumber || null,
         cancelled: !!item.cancelled
       };
     }
@@ -1090,11 +1020,9 @@ export default {
         evaNumber: data.evaNumber,
         line: data.line,
         journeyNumber: data.journeyNumber,
-        operationalJourneyNumber:
-          data.operationalJourneyNumber,
+        operationalJourneyNumber: data.operationalJourneyNumber,
         arrivalTime: data.arrivalTime,
-        scheduledStartTime:
-          data.scheduledStartTime,
+        scheduledStartTime: data.scheduledStartTime,
         origin: data.origin,
         destination: data.destination,
         cancelled: data.cancelled
@@ -1111,16 +1039,9 @@ export default {
             requestedEVA: eva,
             items,
             rawCount: items.length,
-
-            uniqueCount: new Set(
-              items.map(arrivalKey)
-            ).size,
-
+            uniqueCount: new Set(items.map(arrivalKey)).size,
             lineCounts: countLines(items),
-
-            samples: items
-              .slice(0, 15)
-              .map(shortArrival)
+            samples: items.slice(0, 15).map(shortArrival)
           };
         })
       );
@@ -1133,30 +1054,16 @@ export default {
         stationResults[1].items.map(arrivalKey)
       );
 
-      const commonKeys = [...first].filter(key =>
-        second.has(key)
-      );
-
-      const onlyFirstKeys = [...first].filter(key =>
-        !second.has(key)
-      );
-
-      const onlySecondKeys = [...second].filter(key =>
-        !first.has(key)
-      );
+      const commonKeys = [...first].filter(key => second.has(key));
+      const onlyFirstKeys = [...first].filter(key => !second.has(key));
+      const onlySecondKeys = [...second].filter(key => !first.has(key));
 
       const firstMap = new Map(
-        stationResults[0].items.map(item => [
-          arrivalKey(item),
-          item
-        ])
+        stationResults[0].items.map(item => [arrivalKey(item), item])
       );
 
       const secondMap = new Map(
-        stationResults[1].items.map(item => [
-          arrivalKey(item),
-          item
-        ])
+        stationResults[1].items.map(item => [arrivalKey(item), item])
       );
 
       const comparison = {
@@ -1176,24 +1083,16 @@ export default {
 
         comparison: {
           commonRecordCount: commonKeys.length,
-
-          onlyIn8000105Count:
-            onlyFirstKeys.length,
-
-          onlyIn8098105Count:
-            onlySecondKeys.length,
+          onlyIn8000105Count: onlyFirstKeys.length,
+          onlyIn8098105Count: onlySecondKeys.length,
 
           onlyIn8000105: onlyFirstKeys
             .slice(0, 15)
-            .map(key =>
-              shortArrival(firstMap.get(key))
-            ),
+            .map(key => shortArrival(firstMap.get(key))),
 
           onlyIn8098105: onlySecondKeys
             .slice(0, 15)
-            .map(key =>
-              shortArrival(secondMap.get(key))
-            )
+            .map(key => shortArrival(secondMap.get(key)))
         }
       };
 
@@ -1204,9 +1103,7 @@ export default {
 
       const arrivals = rawArrivals.filter(item => {
         const key = arrivalKey(item);
-
         if (seen.has(key)) return false;
-
         seen.add(key);
         return true;
       });
@@ -1214,10 +1111,7 @@ export default {
       return {
         arrivals,
         rawCount: rawArrivals.length,
-
-        duplicateCount:
-          rawArrivals.length - arrivals.length,
-
+        duplicateCount: rawArrivals.length - arrivals.length,
         stationComparison: comparison
       };
     }
@@ -1227,11 +1121,7 @@ export default {
         item.transport?.direction?.stopPlaces || [];
 
       const via = item.transport?.via || [];
-
-      const relevantIds = [
-        "8000105",
-        "8098105"
-      ];
+      const relevantIds = ["8000105", "8098105"];
 
       return (
         destination.some(stop =>
@@ -1244,9 +1134,7 @@ export default {
     }
 
     function createConnections(departures, arrivals) {
-      const relevantDepartures =
-        departures.filter(goesViaFrankfurt);
-
+      const relevantDepartures = departures.filter(goesViaFrankfurt);
       const connections = [];
 
       for (const dep of relevantDepartures) {
@@ -1273,7 +1161,6 @@ export default {
             journeyId: depData.journeyId,
             line: depData.line,
             journeyNumber: depData.journeyNumber,
-
             departure: journeyData(dep),
             arrival: journeyData(arr),
 
@@ -1281,8 +1168,7 @@ export default {
               (arrTime - depTime) / 60000
             ),
 
-            cancelled:
-              !!dep.cancelled || !!arr.cancelled
+            cancelled: !!dep.cancelled || !!arr.cancelled
           });
         }
       }
@@ -1291,8 +1177,7 @@ export default {
     }
 
     function createDiagnostics(departures, arrivals) {
-      const relevantDepartures =
-        departures.filter(goesViaFrankfurt);
+      const relevantDepartures = departures.filter(goesViaFrankfurt);
 
       const departureNumbers = new Set(
         relevantDepartures.flatMap(dep => {
@@ -1329,51 +1214,40 @@ export default {
         .map(journeyData)
         .filter(item =>
           departureNumbers.has(String(item.journeyNumber)) ||
-          departureNumbers.has(
-            String(item.operationalJourneyNumber)
-          )
+          departureNumbers.has(String(item.operationalJourneyNumber))
         );
 
-      const departureSummary =
-        relevantDepartures.map(dep => ({
-          ...journeyData(dep),
-          departureTime: getItemTime(dep),
-          platform: dep.platform?.name || null
-        }));
+      const departureSummary = relevantDepartures.map(dep => ({
+        ...journeyData(dep),
+        departureTime: getItemTime(dep),
+        platform: dep.platform?.name || null
+      }));
 
       const viaHochheim = arrivals
         .filter(item =>
           (item.transport?.via || []).some(
-            stop =>
-              String(stop.evaNumber) === STATIONS.hochheim
+            stop => String(stop.evaNumber) === STATIONS.hochheim
           )
         )
         .map(journeyData);
 
-      const rawArrivalSamples = arrivals
-        .slice(0, 20)
-        .map(item => ({
-          journeyId: item.journeyId || null,
-          evaNumber: item.evaNumber || null,
-          time: item.time || null,
-          timeSchedule: item.timeSchedule || null,
-          timeType: item.timeType || null,
-          transport: item.transport || null,
-          journeyInfo: item.journeyInfo || null,
-          cancelled: item.cancelled || false,
-          messages: item.messages || null
-        }));
+      const rawArrivalSamples = arrivals.slice(0, 20).map(item => ({
+        journeyId: item.journeyId || null,
+        evaNumber: item.evaNumber || null,
+        time: item.time || null,
+        timeSchedule: item.timeSchedule || null,
+        timeType: item.timeType || null,
+        transport: item.transport || null,
+        journeyInfo: item.journeyInfo || null,
+        cancelled: item.cancelled || false,
+        messages: item.messages || null
+      }));
 
       const rawFieldOverview = arrivals.map(item => ({
         journeyId: item.journeyId || null,
         evaNumber: item.evaNumber || null,
-
-        transportKeys:
-          Object.keys(item.transport || {}),
-
-        journeyInfoKeys:
-          Object.keys(item.journeyInfo || {}),
-
+        transportKeys: Object.keys(item.transport || {}),
+        journeyInfoKeys: Object.keys(item.journeyInfo || {}),
         line: item.transport?.line || null,
 
         journeyDescription:
@@ -1402,8 +1276,7 @@ export default {
           RE4: lineArrivals.RE4.length,
           RE14: lineArrivals.RE14.length,
           arrivalsViaHochheim: viaHochheim.length,
-          arrivalNumberMatches:
-            arrivalNumberMatches.length
+          arrivalNumberMatches: arrivalNumberMatches.length
         },
 
         departureSummary,
@@ -1422,10 +1295,7 @@ export default {
     try {
       if (url.pathname === "/departures") {
         return json(
-          await fetchBoard(
-            "departures",
-            STATIONS.hochheim
-          )
+          await fetchBoard("departures", STATIONS.hochheim)
         );
       }
 
@@ -1433,9 +1303,7 @@ export default {
       const arrivals = arrivalResult.arrivals;
 
       if (url.pathname === "/arrivals") {
-        return json({
-          ...arrivalResult
-        });
+        return json({ ...arrivalResult });
       }
 
       const departureResult = await fetchBoard(
@@ -1443,14 +1311,10 @@ export default {
         STATIONS.hochheim
       );
 
-      const departures =
-        departureResult.departures || [];
+      const departures = departureResult.departures || [];
 
       if (url.pathname === "/connections") {
-        const connections = createConnections(
-          departures,
-          arrivals
-        );
+        const connections = createConnections(departures, arrivals);
 
         return json({
           version: VERSION,
@@ -1460,10 +1324,7 @@ export default {
         });
       }
 
-      const result = createDiagnostics(
-        departures,
-        arrivals
-      );
+      const result = createDiagnostics(departures, arrivals);
 
       return json({
         version: VERSION,
@@ -1474,21 +1335,14 @@ export default {
           timeEnd
         },
 
-        rawArrivalCount:
-          arrivalResult.rawCount,
-
-        duplicateArrivalCount:
-          arrivalResult.duplicateCount,
-
-        stationComparison:
-          arrivalResult.stationComparison,
+        rawArrivalCount: arrivalResult.rawCount,
+        duplicateArrivalCount: arrivalResult.duplicateCount,
+        stationComparison: arrivalResult.stationComparison,
 
         counts: result.counts,
         departureSummary: result.departureSummary,
         lineArrivals: result.lineArrivals,
-        arrivalNumberMatches:
-          result.arrivalNumberMatches,
-
+        arrivalNumberMatches: result.arrivalNumberMatches,
         viaHochheim: result.viaHochheim,
         rawArrivalSamples: result.rawArrivalSamples,
         rawFieldOverview: result.rawFieldOverview
