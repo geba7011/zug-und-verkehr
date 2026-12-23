@@ -10,7 +10,7 @@ const DB_API_BASE =
 
 const RMV_API_BASE = "https://www.rmv.de/hapi";
 
-const VERSION = "0.6.4";
+const VERSION = "0.6.5";
 
 const STATIONS = {
   hochheim: "8002872",
@@ -18,32 +18,48 @@ const STATIONS = {
   frankfurt: ["8000105", "8098105"]
 };
 
-// Korrigiert typische UTF-8/Latin-1-Fehlinterpretationen.
+// Repariert UTF-8-Fehlinterpretationen als Latin-1
+// und Windows-1252.
 function fixMojibake(value) {
-  if (typeof value !== "string" || !/[ÃÂ]/.test(value)) {
+  if (typeof value !== "string" || !/[ÃÂâ]/.test(value)) {
     return value;
   }
 
+  const windows1252ToByte = new Map([
+    ["€", 0x80], ["‚", 0x82], ["ƒ", 0x83],
+    ["„", 0x84], ["…", 0x85], ["†", 0x86],
+    ["‡", 0x87], ["ˆ", 0x88], ["‰", 0x89],
+    ["Š", 0x8A], ["‹", 0x8B], ["Œ", 0x8C],
+    ["Ž", 0x8E], ["‘", 0x91], ["’", 0x92],
+    ["“", 0x93], ["”", 0x94], ["•", 0x95],
+    ["–", 0x96], ["—", 0x97], ["˜", 0x98],
+    ["™", 0x99], ["š", 0x9A], ["›", 0x9B],
+    ["œ", 0x9C], ["ž", 0x9E], ["Ÿ", 0x9F]
+  ]);
+
   try {
-    const chars = Array.from(value);
+    const bytes = [];
 
-    if (!chars.every(char => char.codePointAt(0) <= 255)) {
-      return value;
+    for (const char of value) {
+      const code = char.codePointAt(0);
+
+      if (code <= 0xFF) {
+        bytes.push(code);
+      } else if (windows1252ToByte.has(char)) {
+        bytes.push(windows1252ToByte.get(char));
+      } else {
+        return value;
+      }
     }
-
-    const bytes = Uint8Array.from(
-      chars,
-      char => char.codePointAt(0)
-    );
 
     const repaired = new TextDecoder("utf-8", {
       fatal: true
-    }).decode(bytes);
+    }).decode(new Uint8Array(bytes));
 
-    const oldCount = (value.match(/[ÃÂ]/g) || []).length;
-    const newCount = (repaired.match(/[ÃÂ]/g) || []).length;
+    const oldMarkers = (value.match(/[ÃÂâ]/g) || []).length;
+    const newMarkers = (repaired.match(/[ÃÂâ]/g) || []).length;
 
-    return newCount < oldCount ? repaired : value;
+    return newMarkers < oldMarkers ? repaired : value;
   } catch {
     return value;
   }
@@ -592,6 +608,7 @@ export default {
 
           const frankfurtIndex = stops.findIndex(
             (stop, index) =>
+              hochheimIndex !== -1 &&
               index > hochheimIndex &&
               ["3000010", "3007010"].includes(
                 String(stop.extId)
@@ -810,6 +827,20 @@ export default {
                 getDepartureLine(selected),
 
               rmvMatchId: product?.matchId || null,
+
+              operator: fixMojibake(
+                product?.operatorInfo?.name ||
+                product?.operator ||
+                null
+              ),
+
+              routeValidation: {
+                hochheimFound: true,
+                frankfurtFoundAfterHochheim: true,
+                hochheimIndex,
+                frankfurtIndex,
+                destinationStationId: frankfurt.extId || null
+              },
 
               direction: fixMojibake(
                 selected.direction || null
