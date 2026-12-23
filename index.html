@@ -6,325 +6,120 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10243a">
 <title>Georgs Pendel-Check</title>
-
 <style>
 :root {
-  --navy:#10243a;
-  --blue:#1769aa;
-  --blue-light:#eaf2f9;
-  --background:#f3f6f9;
-  --surface:#ffffff;
-  --text:#17283a;
-  --muted:#607184;
-  --border:#dce4eb;
-  --green:#23834a;
-  --green-bg:#edf8f0;
-  --yellow-bg:#fff4dc;
-  --yellow-text:#805600;
-  --red-bg:#fff0f0;
-  --radius:18px;
+  --navy:#10243a; --blue:#1769aa; --blue-light:#eaf2f9;
+  --background:#f3f6f9; --surface:#fff; --text:#17283a;
+  --muted:#607184; --border:#dce4eb; --green:#23834a;
+  --green-bg:#edf8f0; --yellow-bg:#fff4dc;
+  --yellow-text:#805600; --red-bg:#fff0f0; --radius:18px;
 }
-
 * { box-sizing:border-box; }
-
 body {
-  margin:0;
-  padding:20px;
+  margin:0; padding:20px;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-  background:var(--background);
-  color:var(--text);
-  line-height:1.45;
+  background:var(--background); color:var(--text); line-height:1.45;
 }
-
 main {
-  width:100%;
-  max-width:760px;
-  margin:12px auto;
-  padding:clamp(18px,3vw,30px);
-  background:var(--surface);
-  border:1px solid #e8edf2;
-  border-radius:24px;
+  width:100%; max-width:760px; margin:12px auto;
+  padding:clamp(18px,3vw,30px); background:var(--surface);
+  border:1px solid #e8edf2; border-radius:24px;
   box-shadow:0 8px 30px rgba(16,36,58,.07);
 }
-
 .header { margin-bottom:22px; }
-
-.header h1 {
-  margin:0;
-  font-size:clamp(25px,4vw,32px);
-  letter-spacing:-.6px;
-}
-
-.header p {
-  margin:5px 0 0;
-  color:var(--muted);
-  font-size:14px;
-}
-
-.header .personal {
-  margin-top:3px;
-  color:var(--blue);
-  font-size:17px;
-  font-weight:700;
-}
-
+.header h1 { margin:0; font-size:clamp(25px,4vw,32px); letter-spacing:-.6px; }
+.header p { margin:5px 0 0; color:var(--muted); font-size:14px; }
+.header .personal { margin-top:3px; color:var(--blue); font-size:17px; font-weight:700; }
 .route {
-  display:grid;
-  grid-template-columns:1fr;
-  gap:9px;
-  padding:17px 19px;
-  background:var(--blue-light);
-  border-radius:var(--radius);
+  display:grid; grid-template-columns:1fr; gap:9px;
+  padding:17px 19px; background:var(--blue-light); border-radius:var(--radius);
 }
-
-.route-stop {
-  display:flex;
-  align-items:center;
-  gap:12px;
-  font-size:16px;
-  font-weight:650;
-}
-
-.route-icon {
-  width:27px;
-  text-align:center;
-  font-size:20px;
-  flex-shrink:0;
-}
-
+.route-stop { display:flex; align-items:center; gap:12px; font-size:16px; font-weight:650; }
+.route-icon { width:27px; text-align:center; font-size:20px; flex-shrink:0; }
 .route-connector {
-  margin-left:8px;
-  padding-left:19px;
-  border-left:2px solid #b9cddd;
-  min-height:17px;
-  color:var(--muted);
-  font-size:12px;
-  display:flex;
-  align-items:center;
+  margin-left:8px; padding-left:19px; border-left:2px solid #b9cddd;
+  min-height:17px; color:var(--muted); font-size:12px;
+  display:flex; align-items:center;
 }
-
 .settings {
-  margin-top:17px;
-  padding:18px;
-  background:#f5f8fa;
-  border:1px solid #edf1f4;
-  border-radius:var(--radius);
+  margin-top:17px; padding:18px; background:#f5f8fa;
+  border:1px solid #edf1f4; border-radius:var(--radius);
 }
-
-.settings label {
-  display:block;
-  margin-bottom:10px;
-  font-size:16px;
-  font-weight:700;
-}
-
+.settings label { display:block; margin-bottom:10px; font-size:16px; font-weight:700; }
 .time-wrap {
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  min-height:62px;
-  padding:5px 12px;
-  background:white;
-  border:1px solid #cbd6df;
-  border-radius:12px;
+  display:flex; align-items:center; justify-content:center;
+  min-height:62px; padding:5px 12px; background:white;
+  border:1px solid #cbd6df; border-radius:12px;
 }
-
 input[type="time"] {
-  width:100%;
-  max-width:190px;
-  padding:5px;
-  border:0;
-  outline:none;
-  background:transparent;
-  color:var(--text);
-  font-family:inherit;
-  font-size:28px;
-  font-weight:650;
-  text-align:center;
+  width:100%; max-width:190px; padding:5px; border:0; outline:none;
+  background:transparent; color:var(--text); font-family:inherit;
+  font-size:28px; font-weight:650; text-align:center;
 }
-
-.days {
-  margin-top:10px;
-  color:var(--muted);
-  font-size:13px;
-}
-
+.days { margin-top:10px; color:var(--muted); font-size:13px; }
 .reserve {
-  display:flex;
-  align-items:center;
-  gap:8px;
-  margin:15px 2px;
-  color:var(--muted);
-  font-size:13px;
+  display:flex; align-items:center; gap:8px; margin:15px 2px;
+  color:var(--muted); font-size:13px;
 }
-
 button {
-  width:100%;
-  min-height:54px;
-  padding:14px 18px;
-  border:0;
-  border-radius:13px;
-  background:var(--blue);
-  color:white;
-  font-family:inherit;
-  font-size:16px;
-  font-weight:700;
-  cursor:pointer;
+  width:100%; min-height:54px; padding:14px 18px; border:0;
+  border-radius:13px; background:var(--blue); color:white;
+  font-family:inherit; font-size:16px; font-weight:700; cursor:pointer;
   transition:background .15s,transform .15s;
 }
-
 button:active { transform:scale(.99); }
 button:hover { background:#12588f; }
 button:disabled { opacity:.6; cursor:wait; }
-
 .results { margin-top:25px; }
-
-.results h2 {
-  margin:0 0 12px;
-  font-size:21px;
-  letter-spacing:-.3px;
-}
-
-.result-meta {
-  margin-bottom:16px;
-  color:var(--muted);
-  font-size:13px;
-  line-height:1.65;
-}
-
-.result-count {
-  margin:12px 0;
-  color:var(--green);
-  font-weight:750;
-}
-
+.results h2 { margin:0 0 12px; font-size:21px; letter-spacing:-.3px; }
+.result-meta { margin-bottom:16px; color:var(--muted); font-size:13px; line-height:1.65; }
+.result-count { margin:12px 0; color:var(--green); font-weight:750; }
 .card {
-  margin-top:12px;
-  padding:17px;
-  border:1px solid var(--border);
-  border-radius:var(--radius);
-  background:#f5f8fa;
+  margin-top:12px; padding:17px; border:1px solid var(--border);
+  border-radius:var(--radius); background:#f5f8fa;
 }
-
-.card.best {
-  border:2px solid var(--green);
-  background:var(--green-bg);
-}
-
+.card.best { border:2px solid var(--green); background:var(--green-bg); }
 .tag {
-  display:inline-block;
-  margin-bottom:8px;
-  padding:4px 9px;
-  border-radius:7px;
-  background:#e1eee5;
-  color:#23643a;
-  font-size:12px;
-  font-weight:700;
+  display:inline-block; margin-bottom:8px; padding:4px 9px;
+  border-radius:7px; background:#e1eee5; color:#23643a;
+  font-size:12px; font-weight:700;
 }
-
-.line {
-  font-size:19px;
-  font-weight:800;
-}
-
-.operator {
-  color:var(--muted);
-  font-size:13px;
-  font-weight:600;
-}
-
-.times {
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:12px;
-  margin:15px 0;
-}
-
+.line { font-size:19px; font-weight:800; }
+.operator { color:var(--muted); font-size:13px; font-weight:600; }
+.times { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:15px 0; }
 .times > div:last-child { text-align:right; }
-
-.station {
-  color:var(--muted);
-  font-size:13px;
-}
-
-.time {
-  margin:2px 0;
-  font-size:25px;
-  font-weight:800;
-  font-variant-numeric:tabular-nums;
-}
-
-.platform {
-  color:var(--muted);
-  font-size:12px;
-}
-
-.detail {
-  color:var(--muted);
-  font-size:12px;
-  line-height:1.6;
-}
-
+.station { color:var(--muted); font-size:13px; }
+.time { margin:2px 0; font-size:25px; font-weight:800; font-variant-numeric:tabular-nums; }
+.platform { color:var(--muted); font-size:12px; }
+.detail { color:var(--muted); font-size:12px; line-height:1.6; }
 .good { color:#23643a; }
-
 .warn {
-  margin-top:11px;
-  padding:12px;
-  border-radius:11px;
-  background:var(--yellow-bg);
-  color:var(--yellow-text);
-  font-size:13px;
-  line-height:1.5;
+  margin-top:11px; padding:12px; border-radius:11px;
+  background:var(--yellow-bg); color:var(--yellow-text);
+  font-size:13px; line-height:1.5;
 }
-
 .bad {
-  margin-top:12px;
-  padding:13px;
-  border-radius:11px;
-  background:var(--red-bg);
-  color:#8a2525;
-  font-size:14px;
+  margin-top:12px; padding:13px; border-radius:11px;
+  background:var(--red-bg); color:#8a2525; font-size:14px;
 }
-
-.small {
-  color:var(--muted);
-  font-size:12px;
-  line-height:1.6;
-}
-
+.small { color:var(--muted); font-size:12px; line-height:1.6; }
 .section { margin-top:20px; }
-
 @media (min-width:650px) {
-  .route {
-    grid-template-columns:1fr 1fr 1fr;
-    align-items:center;
-    gap:10px;
-  }
-
+  .route { grid-template-columns:1fr 1fr 1fr; align-items:center; gap:10px; }
   .route-connector { display:none; }
-
   .route-stop { font-size:14px; }
 }
-
 @media (max-width:480px) {
   body { padding:10px; }
-
-  main {
-    margin:4px auto;
-    padding:17px;
-    border-radius:19px;
-  }
-
+  main { margin:4px auto; padding:17px; border-radius:19px; }
   .route { padding:14px; }
   .settings { padding:15px; }
   .time { font-size:23px; }
 }
 </style>
 </head>
-
 <body>
 <main>
-
   <header class="header">
     <h1>🚆 Zug & Verkehr</h1>
     <p class="personal">Georgs Pendel-Check</p>
@@ -332,50 +127,32 @@ button:disabled { opacity:.6; cursor:wait; }
   </header>
 
   <section class="route">
-    <div class="route-stop">
-      <span class="route-icon">🏠</span>
-      <span>Mommenheim</span>
-    </div>
-
+    <div class="route-stop"><span class="route-icon">🏠</span><span>Mommenheim</span></div>
     <div class="route-connector">↓ Anfahrt zum Bahnhof</div>
-
-    <div class="route-stop">
-      <span class="route-icon">🚉</span>
-      <span>Hochheim (Main)</span>
-    </div>
-
+    <div class="route-stop"><span class="route-icon">🚉</span><span>Hochheim (Main)</span></div>
     <div class="route-connector">↓ Zugverbindung</div>
-
-    <div class="route-stop">
-      <span class="route-icon">🏙️</span>
-      <span>Frankfurt Hbf</span>
-    </div>
+    <div class="route-stop"><span class="route-icon">🏙️</span><span>Frankfurt Hbf</span></div>
   </section>
 
   <section class="settings">
     <label for="arrival">Gewünschte Ankunft in Frankfurt</label>
-
     <div class="time-wrap">
       <input type="time" id="arrival" value="08:30">
     </div>
-
     <div class="days">📅 Reisetage: Montag bis Freitag</div>
   </section>
 
   <div class="reserve">
     <span>⏱️</span>
-    <span>Zeitreserve vor deiner Wunsch-Ankunft: 5 Minuten</span>
+    <span>5 Minuten Gesamtpuffer in Hochheim (Parkplatz bis Bahnsteig inklusive Reserve)</span>
   </div>
 
-  <button id="checkButton" type="button">
-    Verbindung jetzt prüfen
-  </button>
+  <button id="checkButton" type="button">Verbindung jetzt prüfen</button>
 
   <section id="status" class="results">
     <h2>🚉 Deine Zugverbindungen</h2>
     <p class="small">Bereit für deinen Pendel-Check.</p>
   </section>
-
 </main>
 
 <script>
@@ -383,7 +160,8 @@ button:disabled { opacity:.6; cursor:wait; }
 "use strict";
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
-const RESERVE_MINUTES = 5;
+const APP_VERSION = "0.8.2";
+const HOCHHEIM_BUFFER_MINUTES = 5;
 const SEARCH_WINDOW_MINUTES = 180;
 const LINES = new Set(["S1","RE4","RE14"]);
 const MAX_DETAIL_REQUESTS = 24;
@@ -463,7 +241,6 @@ function getLine(item) {
     item.ProductAtStop?.product?.name ||
     item.product?.name ||
     item.line?.name || "";
-
   return String(raw).toUpperCase().replace(/\s/g,"");
 }
 
@@ -472,10 +249,8 @@ async function getJson(path,params) {
   Object.entries(params).forEach(([k,v]) =>
     url.searchParams.set(k,String(v))
   );
-
   const response = await fetch(url.toString());
   const data = await response.json();
-
   if (!response.ok) {
     throw new Error(data.status || data.error || `HTTP ${response.status}`);
   }
@@ -485,7 +260,6 @@ async function getJson(path,params) {
 async function mapWithLimit(items,limit,mapper) {
   const results = new Array(items.length);
   let next = 0;
-
   async function worker() {
     while (true) {
       const index = next++;
@@ -497,7 +271,6 @@ async function mapWithLimit(items,limit,mapper) {
       }
     }
   }
-
   await Promise.all(
     Array.from({length:Math.min(limit,items.length)},worker)
   );
@@ -518,14 +291,11 @@ function renderJourney(journey,isBest) {
 
   return `
     <article class="card ${isBest ? "best" : ""}">
-      ${isBest
-        ? '<span class="tag">Späteste passende Verbindung</span>'
-        : ""}
+      ${isBest ? '<span class="tag">Späteste passende Verbindung</span>' : ""}
       <div class="line">
         ${esc(journey.displayNumber || journey.line || "Zug")}
         <span class="operator">· ${esc(journey.operator || "")}</span>
       </div>
-
       <div class="times">
         <div>
           <div class="station">Hochheim</div>
@@ -538,17 +308,14 @@ function renderJourney(journey,isBest) {
           <div class="platform">Gleis ${esc(arr.platform || "–")}</div>
         </div>
       </div>
-
       <div class="detail">
         Fahrzeit ${esc(journey.durationMinutes ?? "–")} Min.
         · Abfahrt: ${esc(delayText(dep.delayMinutes))}
         · Ankunft: ${esc(delayText(arr.delayMinutes))}
       </div>
-
       ${journey.routeValidation?.frankfurtFoundAfterHochheim
         ? '<div class="detail good">✓ Fahrtverlauf über Hochheim nach Frankfurt bestätigt</div>'
         : ""}
-
       ${disruptionHtml}
     </article>`;
 }
@@ -564,29 +331,40 @@ async function checkConnection() {
 
   checkButton.disabled = true;
   statusBox.innerHTML =
-    '<p>⏳ RMV-Abfahrten und Fahrtdetails werden geprüft …</p>';
+    '<p>⏳ RMV-Abfahrten und TomTom-Fahrzeit werden geprüft …</p>';
 
   try {
     const target = targetDateFor(requestedArrival);
-    const deadline = addMinutes(target,-RESERVE_MINUTES);
-    const searchStart = addMinutes(deadline,-SEARCH_WINDOW_MINUTES);
+    const searchStart = addMinutes(target,-SEARCH_WINDOW_MINUTES);
     const start = dateAndTime(searchStart);
-    const deadlineParts = dateAndTime(deadline);
 
-    const board = await getJson("/rmv-departures",{
-      date:start.date,
-      time:start.time,
-      duration:SEARCH_WINDOW_MINUTES
-    });
+    const [board,routeData] = await Promise.all([
+      getJson("/rmv-departures",{
+        date:start.date,
+        time:start.time,
+        duration:SEARCH_WINDOW_MINUTES
+      }),
+      getJson("/tomtom-route",{})
+    ]);
 
+    const route = routeData.route || {};
+    const driveSeconds = Number(route.travelTimeSeconds);
+
+    if (!Number.isFinite(driveSeconds) || driveSeconds <= 0) {
+      throw new Error("TomTom hat keine gültige Fahrzeit für Mommenheim–Hochheim geliefert.");
+    }
+
+    const driveMinutes = Math.ceil(driveSeconds / 60);
     const departures = board.result?.Departure || [];
 
     const candidates = departures
       .filter(item => LINES.has(getLine(item)))
       .filter(item => item.time && item.JourneyDetailRef?.ref)
       .filter(item => {
-        const time = String(item.time).slice(0,5);
-        return time >= start.time || start.date !== deadlineParts.date;
+        const itemDate = item.date || start.date;
+        const itemTime = String(item.time).slice(0,5);
+        const itemStamp = new Date(`${itemDate}T${itemTime}:00`);
+        return !Number.isNaN(itemStamp.getTime()) && itemStamp <= target;
       })
       .slice(0,MAX_DETAIL_REQUESTS);
 
@@ -610,9 +388,10 @@ async function checkConnection() {
     const journeys = await mapWithLimit(candidates,4,async item => {
       const line = getLine(item);
       const time = String(item.time).slice(0,5);
+      const journeyDate = item.date || start.date;
 
       const result = await getJson("/rmv-journey",{
-        date:start.date,
+        date:journeyDate,
         time,
         line
       });
@@ -634,7 +413,7 @@ async function checkConnection() {
         const [h,m] = value.split(":").map(Number);
         const arrival = new Date(target);
         arrival.setHours(h,m,0,0);
-        return arrival <= deadline;
+        return arrival <= target;
       });
 
     valid.sort((a,b) => {
@@ -661,16 +440,15 @@ async function checkConnection() {
         Reisetag: ${esc(target.toLocaleDateString("de-DE",{
           weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"
         }))}<br>
-        Wunsch-Ankunft: ${esc(requestedArrival)} Uhr
-        · Späteste zulässige Ankunft: ${esc(deadlineParts.time)} Uhr<br>
-        Geprüft: S1, RE4 und RE14
+        Wunsch-Ankunft: ${esc(requestedArrival)} Uhr<br>
+        Geprüft: S1, RE4 und RE14 · 5 Minuten Gesamtpuffer in Hochheim
       </div>`;
 
     if (!unique.length) {
       html += `
         <div class="warn">
-          Keine bestätigte Verbindung gefunden, die Frankfurt rechtzeitig
-          erreicht. Bitte prüfe auch frühere Abfahrten oder eine andere
+          Keine bestätigte Verbindung gefunden, die Frankfurt bis zur
+          gewünschten Ankunftszeit erreicht. Bitte prüfe eine andere
           Ankunftszeit.
         </div>`;
     } else {
@@ -682,6 +460,45 @@ async function checkConnection() {
       unique.slice(0,5).forEach((j,i) => {
         html += renderJourney(j,i===0);
       });
+
+      const best = unique[0];
+      const trainDeparture = best.departure?.actual || best.departure?.scheduled;
+
+      if (trainDeparture) {
+        const [th,tm] = trainDeparture.split(":").map(Number);
+        const trainDate = new Date(target);
+        trainDate.setHours(th,tm,0,0);
+
+        const leaveHome = addMinutes(
+          trainDate,
+          -driveMinutes-HOCHHEIM_BUFFER_MINUTES
+        );
+
+        const trafficDelay = Math.round(
+          Number(route.trafficDelaySeconds || 0)/60
+        );
+
+        const trafficNote = route.liveTrafficTravelTimeSeconds == null
+          ? "TomTom lieferte keine separate Live-Verkehrszeit; verwendet wird die berechnete Routenfahrzeit."
+          : "TomTom-Verkehrsdaten wurden bei der Routenberechnung berücksichtigt.";
+
+        html += `
+          <section class="card best">
+            <span class="tag">🚗 Empfohlene Abfahrt von zu Hause</span>
+            <div class="time">
+              ${esc(leaveHome.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}))} Uhr
+            </div>
+            <div class="detail">
+              Für ${esc(best.displayNumber || best.line)} ab Hochheim um
+              ${esc(trainDeparture)} Uhr.<br>
+              Autofahrt: ca. ${driveMinutes} Minuten · Gesamtpuffer in Hochheim:
+              ${HOCHHEIM_BUFFER_MINUTES} Minuten.<br>
+              Strecke: ${(Number(route.distanceMeters || 0)/1000).toFixed(1).replace(".",",")} km
+              · TomTom-Verkehrsverzögerung: ${trafficDelay} Minuten.<br>
+              ${esc(trafficNote)}
+            </div>
+          </section>`;
+      }
     }
 
     const failed = journeys.filter(j => j && j._error).length;
@@ -696,10 +513,10 @@ async function checkConnection() {
 
     html += `
       <p class="small section">
-        Datenquelle: RMV · Abruf:
+        Version ${APP_VERSION} · Datenquelle: RMV · Abruf:
         ${esc(new Date().toLocaleTimeString("de-DE"))}<br>
-        Die Anzeige bildet den Stand des Datenabrufs ab.
-        Verspätungen und Gleisänderungen können sich danach ändern.
+        TomTom-Routenfahrzeit: ${driveMinutes} Minuten.
+        Die Verkehrslage kann sich bis zur Abfahrt ändern.
       </p>`;
 
     statusBox.innerHTML = html;
@@ -716,7 +533,6 @@ async function checkConnection() {
 }
 
 checkButton.addEventListener("click",checkConnection);
-
 })();
 </script>
 </body>
