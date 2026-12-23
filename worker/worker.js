@@ -10,13 +10,44 @@ const DB_API_BASE =
 
 const RMV_API_BASE = "https://www.rmv.de/hapi";
 
-const VERSION = "0.6.3";
+const VERSION = "0.6.4";
 
 const STATIONS = {
   hochheim: "8002872",
   hochheimRMV: "3006998",
   frankfurt: ["8000105", "8098105"]
 };
+
+// Korrigiert typische UTF-8/Latin-1-Fehlinterpretationen.
+function fixMojibake(value) {
+  if (typeof value !== "string" || !/[ÃÂ]/.test(value)) {
+    return value;
+  }
+
+  try {
+    const chars = Array.from(value);
+
+    if (!chars.every(char => char.codePointAt(0) <= 255)) {
+      return value;
+    }
+
+    const bytes = Uint8Array.from(
+      chars,
+      char => char.codePointAt(0)
+    );
+
+    const repaired = new TextDecoder("utf-8", {
+      fatal: true
+    }).decode(bytes);
+
+    const oldCount = (value.match(/[ÃÂ]/g) || []).length;
+    const newCount = (repaired.match(/[ÃÂ]/g) || []).length;
+
+    return newCount < oldCount ? repaired : value;
+  } catch {
+    return value;
+  }
+}
 
 export default {
   async fetch(request, env) {
@@ -353,7 +384,6 @@ export default {
 
             let difference = endMinutes - startMinutes;
 
-            // Mitternachtswechsel berücksichtigen.
             if (difference < 0) {
               difference += 24 * 60;
             }
@@ -470,7 +500,7 @@ export default {
                   time: item.time || null,
                   realtime: item.rtTime || null,
                   line: getDepartureLine(item),
-                  direction: item.direction || null
+                  direction: fixMojibake(item.direction || null)
                 })),
               version: VERSION
             }, {
@@ -488,7 +518,7 @@ export default {
               matches: matches.map(item => ({
                 time: item.time || null,
                 realtime: item.rtTime || null,
-                direction: item.direction || null
+                direction: fixMojibake(item.direction || null)
               })),
               version: VERSION
             }, {
@@ -528,7 +558,7 @@ export default {
                 line: getDepartureLine(selected),
                 time: selected.time || null,
                 realtime: selected.rtTime || null,
-                direction: selected.direction || null
+                direction: fixMojibake(selected.direction || null)
               },
               version: VERSION
             }, {
@@ -591,9 +621,13 @@ export default {
           const frankfurt = stops[frankfurtIndex];
 
           // 4. Abfahrts- und Ankunftsdaten
+          // Echtzeit aus dem Abfahrtsboard als Rückfallwert nutzen.
 
-          const departureScheduled = hochheim.depTime || null;
-          const departureRealtime = hochheim.rtDepTime || null;
+          const departureScheduled =
+            hochheim.depTime || selected.time || null;
+
+          const departureRealtime =
+            hochheim.rtDepTime || selected.rtTime || null;
 
           const arrivalScheduled = frankfurt.arrTime || null;
           const arrivalRealtime = frankfurt.rtArrTime || null;
@@ -634,8 +668,13 @@ export default {
 
           // 5. Gleise
 
-          const departurePlatform =
+          const departurePlatformRealtime =
             hochheim.rtDepTrack ||
+            selected.rtTrack ||
+            null;
+
+          const departurePlatform =
+            departurePlatformRealtime ||
             hochheim.depTrack ||
             null;
 
@@ -645,9 +684,9 @@ export default {
             null;
 
           const departurePlatformChanged =
-            !!hochheim.rtDepTrack &&
+            !!departurePlatformRealtime &&
             !!hochheim.depTrack &&
-            hochheim.rtDepTrack !== hochheim.depTrack;
+            departurePlatformRealtime !== hochheim.depTrack;
 
           const arrivalPlatformChanged =
             !!frankfurt.rtArrTrack &&
@@ -659,7 +698,7 @@ export default {
           const routeStops = stops
             .slice(hochheimIndex, frankfurtIndex + 1)
             .map(stop => ({
-              name: stop.name || null,
+              name: fixMojibake(stop.name || null),
               stationId: stop.extId || null,
 
               arrival: formatTime(
@@ -688,8 +727,8 @@ export default {
             }));
 
           // 7. Störungsmeldungen auswerten
-          // Keine automatische Behauptung, dass jede Meldung
-          // die konkrete Fahrt tatsächlich beeinträchtigt.
+          // Eine Meldung bedeutet nicht automatisch,
+          // dass die konkrete Fahrt beeinträchtigt ist.
 
           const rawMessages =
             journeyData.Messages?.Message || [];
@@ -697,14 +736,15 @@ export default {
           const disruptions = rawMessages.map(message => ({
             id: message.id || null,
 
-            category:
+            category: fixMojibake(
               message.messageCategory?.[0]?.name ||
               message.type ||
-              null,
+              null
+            ),
 
-            headline: message.head || null,
-            description: message.lead || null,
-            details: message.text || null,
+            headline: fixMojibake(message.head || null),
+            description: fixMojibake(message.lead || null),
+            details: fixMojibake(message.text || null),
 
             active:
               message.act === true ||
@@ -719,7 +759,7 @@ export default {
             affectedStops: (
               message.affectedStops?.StopLocation || []
             ).map(stop => ({
-              name: stop.name || null,
+              name: fixMojibake(stop.name || null),
               id: stop.extId || null
             })),
 
@@ -733,7 +773,7 @@ export default {
               message.channel || []
             ).flatMap(channel =>
               (channel.url || []).map(link => ({
-                name: link.name || null,
+                name: fixMojibake(link.name || null),
                 url: link.url || null
               }))
             )
@@ -742,10 +782,17 @@ export default {
           // 8. Zusammenfassung
 
           const arrivalStationName =
-            frankfurt.name || "Frankfurt (Main) Hbf";
+            fixMojibake(
+              frankfurt.name || "Frankfurt (Main) Hbf"
+            );
 
           const isDeepStation =
             String(frankfurt.extId) === "3007010";
+
+          const product =
+            journeyData.Product?.[0] ||
+            journeyData.Names?.Name?.[0]?.Product ||
+            null;
 
           return Response.json({
             status: "success",
@@ -755,13 +802,18 @@ export default {
             journey: {
               line: getDepartureLine(selected),
 
-              trainNumber:
-                selected.ProductAtStop?.number ||
-                selected.ProductAtStop?.product?.number ||
-                selected.product?.number ||
-                null,
+              productNumber: product?.num || null,
 
-              direction: selected.direction || null,
+              displayNumber:
+                product?.displayNumber ||
+                product?.name ||
+                getDepartureLine(selected),
+
+              rmvMatchId: product?.matchId || null,
+
+              direction: fixMojibake(
+                selected.direction || null
+              ),
 
               journeyStatus:
                 selected.JourneyStatus || null,
@@ -770,7 +822,9 @@ export default {
                 selected.prognosisType || null,
 
               departure: {
-                station: hochheim.name || "Hochheim (Main) Bf",
+                station: fixMojibake(
+                  hochheim.name || "Hochheim (Main) Bf"
+                ),
 
                 scheduled: formatTime(departureScheduled),
                 realtime: formatTime(departureRealtime),
@@ -782,7 +836,7 @@ export default {
                   hochheim.depTrack || null,
 
                 platformRealtime:
-                  hochheim.rtDepTrack || null,
+                  departurePlatformRealtime,
 
                 platform: departurePlatform,
 
