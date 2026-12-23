@@ -6,571 +6,312 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10243a">
   <title>Zug & Verkehr</title>
-
   <style>
     * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      padding: 24px;
-      font-family: -apple-system, sans-serif;
-      background: #eef2f6;
-      color: #17283a;
-    }
-
-    main {
-      max-width: 520px;
-      margin: 30px auto;
-      background: white;
-      padding: 24px;
-      border-radius: 20px;
-      box-shadow: 0 5px 25px #0001;
-    }
-
-    h1 { margin-top: 0; }
-
-    .route {
-      background: #f0f4f8;
-      padding: 20px;
-      border-radius: 14px;
-      line-height: 2.5;
-      font-weight: 600;
-    }
-
-    .settings {
-      margin-top: 24px;
-      padding: 18px;
-      background: #f0f4f8;
-      border-radius: 14px;
-    }
-
-    label {
-      display: block;
-      font-weight: 600;
-      margin-bottom: 10px;
-    }
-
-    input {
-      display: block;
-      width: calc(100% - 28px);
-      max-width: calc(100% - 28px);
-      min-width: 0;
-      padding: 14px 10px;
-      font-size: 22px;
-      border: 1px solid #cbd5df;
-      border-radius: 10px;
-      background: white;
-      color: #17283a;
-      -webkit-appearance: none;
-      appearance: none;
-    }
-
-    .days {
-      margin-top: 15px;
-      color: #526579;
-      font-size: 14px;
-    }
-
-    .reserve {
-      margin: 20px 0;
-      color: #526579;
-    }
-
-    button {
-      width: 100%;
-      padding: 17px;
-      border: 0;
-      border-radius: 12px;
-      background: #1769aa;
-      color: white;
-      font-size: 17px;
-      font-weight: 600;
-    }
-
-    button:disabled {
-      opacity: 0.6;
-    }
-
-    #status {
-      margin-top: 18px;
-      line-height: 1.5;
-    }
-
-    .departure {
-      margin-top: 12px;
-      padding: 15px;
-      background: #f0f4f8;
-      border-radius: 12px;
-      line-height: 1.6;
-    }
-
-    .departure strong {
-      font-size: 19px;
-    }
-
-    .notice {
-      margin-top: 15px;
-      padding: 12px;
-      background: #fff4dc;
-      border-radius: 10px;
-      color: #72500b;
-      line-height: 1.5;
-    }
-
-    .success {
-      margin-top: 15px;
-      padding: 12px;
-      background: #e8f5eb;
-      border-radius: 10px;
-      color: #245b32;
-      line-height: 1.5;
-    }
-
-    .muted {
-      color: #526579;
-      font-size: 13px;
-    }
-
-    .arrival-time {
-      color: #1769aa;
-      font-weight: 700;
-    }
+    body { margin:0; padding:18px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#eef2f6; color:#17283a; }
+    main { max-width:620px; margin:18px auto; background:#fff; padding:22px; border-radius:20px; box-shadow:0 5px 25px #0001; }
+    h1 { margin:0 0 6px; font-size:28px; }
+    .sub,.muted { color:#526579; }
+    .sub { margin:0 0 20px; }
+    .route,.settings,.card { background:#f0f4f8; padding:16px; border-radius:14px; }
+    .route { line-height:1.9; font-weight:600; }
+    .settings { margin-top:16px; }
+    label { display:block; font-weight:650; margin-bottom:9px; }
+    input { width:100%; padding:13px; font-size:22px; border:1px solid #cbd5df; border-radius:10px; background:white; color:#17283a; }
+    .days,.reserve,.muted { font-size:13px; }
+    .days { margin-top:10px; color:#526579; }
+    .reserve { margin:14px 0 18px; color:#526579; }
+    button { width:100%; padding:16px; border:0; border-radius:12px; background:#1769aa; color:white; font-size:17px; font-weight:650; }
+    button:disabled { opacity:.6; }
+    #status { margin-top:18px; line-height:1.5; }
+    .card { margin-top:12px; line-height:1.55; }
+    .card.best { border:2px solid #23834a; background:#edf8f0; }
+    .line { font-size:19px; font-weight:750; }
+    .times { display:flex; justify-content:space-between; gap:12px; margin:10px 0; }
+    .time { font-size:21px; font-weight:750; }
+    .tag { display:inline-block; padding:3px 8px; border-radius:7px; background:#e2eaf2; font-size:12px; font-weight:650; }
+    .good { color:#23643a; }
+    .warn { color:#805600; background:#fff4dc; padding:12px; border-radius:10px; margin-top:12px; }
+    .bad { color:#8a2525; background:#fff0f0; padding:12px; border-radius:10px; margin-top:12px; }
+    .small { font-size:12px; color:#526579; }
+    .section { margin-top:18px; }
   </style>
 </head>
-
 <body>
-  <main>
-    <h1>🚆 Zug & Verkehr</h1>
-    <p>Dein persönlicher Pendel-Check</p>
+<main>
+  <h1>🚆 Zug & Verkehr</h1>
+  <p class="sub">Dein persönlicher Pendel-Check</p>
 
-    <div class="route">
-      📍 Mommenheim<br>
-      ↓ Anfahrt zum Bahnhof<br>
-      🚉 Hochheim (Main)<br>
-      ↓ Zugverbindung<br>
-      🏙️ Frankfurt (Main) Hbf
-    </div>
+  <div class="route">
+    📍 Mommenheim<br>
+    ↓ Anfahrt zum Bahnhof<br>
+    🚉 Hochheim (Main)<br>
+    ↓ Zugverbindung<br>
+    🏙️ Frankfurt (Main) Hbf
+  </div>
 
-    <div class="settings">
-      <label for="arrival">
-        Gewünschte Ankunft in Frankfurt
-      </label>
+  <div class="settings">
+    <label for="arrival">Gewünschte Ankunft in Frankfurt</label>
+    <input type="time" id="arrival" value="08:30">
+    <div class="days">📅 Reisetage: Montag bis Freitag</div>
+  </div>
 
-      <input type="time" id="arrival" value="08:45">
+  <p class="reserve">⏱️ Zeitreserve vor deiner Wunsch-Ankunft: 5 Minuten</p>
+  <button id="checkButton" type="button">Verbindung jetzt prüfen</button>
+  <div id="status">Bereit für deinen Pendel-Check.</div>
+</main>
 
-      <div class="days">
-        📅 Reisetage: Montag bis Freitag
-      </div>
-    </div>
+<script>
+(() => {
+  "use strict";
 
-    <p class="reserve">
-      ⏱️ Zeitreserve: 5 Minuten
-    </p>
+  const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
+  const RESERVE_MINUTES = 5;
+  const SEARCH_WINDOW_MINUTES = 180;
+  const LINES = new Set(["S1", "RE4", "RE14"]);
+  const MAX_DETAIL_REQUESTS = 24;
 
-    <button id="checkButton" onclick="checkConnection()">
-      Verbindung jetzt prüfen
-    </button>
+  const arrivalInput = document.getElementById("arrival");
+  const statusBox = document.getElementById("status");
+  const checkButton = document.getElementById("checkButton");
 
-    <div id="status">
-      Bereit für deinen Pendel-Check.
-    </div>
-  </main>
+  const savedTime = localStorage.getItem("arrivalTime");
+  if (savedTime) arrivalInput.value = savedTime;
+  arrivalInput.addEventListener("change", () => {
+    localStorage.setItem("arrivalTime", arrivalInput.value);
+  });
 
-  <script>
-    const API_URL =
-      "https://zug-verkehr-api.77versichert-drehung.workers.dev/connections";
+  function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => ({
+      "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#039;"
+    })[c]);
+  }
 
-    const RESERVE_MINUTES = 5;
-    const SEARCH_WINDOW_MINUTES = 120;
+  function berlinParts(date) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone:"Europe/Berlin", year:"numeric", month:"2-digit",
+      day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23"
+    }).formatToParts(date);
+    return Object.fromEntries(parts.map(p => [p.type, p.value]));
+  }
 
-    const arrivalInput = document.getElementById("arrival");
-    const statusBox = document.getElementById("status");
-    const checkButton = document.getElementById("checkButton");
+  function isWeekday(date) {
+    const day = date.getDay();
+    return day >= 1 && day <= 5;
+  }
 
-    const savedTime = localStorage.getItem("arrivalTime");
+  function nextWeekday(date) {
+    const d = new Date(date);
+    do { d.setDate(d.getDate() + 1); } while (!isWeekday(d));
+    return d;
+  }
 
-    if (savedTime) {
-      arrivalInput.value = savedTime;
+  function targetDateFor(timeValue) {
+    const [hours, minutes] = timeValue.split(":").map(Number);
+    const now = new Date();
+    let target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, 0, 0);
+    if (!isWeekday(target) || target <= now) {
+      do { target = nextWeekday(target); } while (!isWeekday(target));
     }
+    return target;
+  }
 
-    arrivalInput.addEventListener("change", function() {
-      localStorage.setItem("arrivalTime", this.value);
-    });
+  function dateAndTime(date) {
+    const p = berlinParts(date);
+    return {
+      date: `${p.year}-${p.month}-${p.day}`,
+      time: `${p.hour}:${p.minute}`
+    };
+  }
 
-    function escapeHtml(value) {
-      return String(value ?? "").replace(/[&<>"']/g, char => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#039;"
-      })[char]);
+  function addMinutes(date, minutes) {
+    return new Date(date.getTime() + minutes * 60000);
+  }
+
+  function fmtTime(value) {
+    if (!value) return "–";
+    if (/^\d{2}:\d{2}$/.test(value)) return value;
+    const d = new Date(value);
+    if (!Number.isNaN(d.getTime())) {
+      return new Intl.DateTimeFormat("de-DE", {
+        hour:"2-digit", minute:"2-digit", timeZone:"Europe/Berlin"
+      }).format(d);
     }
+    const match = String(value).match(/T?(\d{2}:\d{2})/);
+    return match ? match[1] : "–";
+  }
 
-    function formatTime(value) {
-      if (!value) return "Keine Angabe";
+  function delayText(value) {
+    if (value === null || value === undefined) return "Keine Echtzeitprognose";
+    if (value > 0) return `+${value} Min. Verspätung`;
+    if (value < 0) return `${value} Min.`;
+    return "Pünktlich";
+  }
 
-      return new Date(value).toLocaleTimeString("de-DE", {
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZone: "Europe/Berlin"
-      });
+  function getLine(item) {
+    const raw = item.ProductAtStop?.name ||
+      item.ProductAtStop?.product?.name ||
+      item.product?.name ||
+      item.line?.name || "";
+    return String(raw).toUpperCase().replace(/\s/g, "");
+  }
+
+  async function getJson(path, params) {
+    const url = new URL(API_BASE + path);
+    Object.entries(params).forEach(([k,v]) => url.searchParams.set(k, String(v)));
+    const response = await fetch(url.toString());
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.status || data.error || `HTTP ${response.status}`);
     }
+    return data;
+  }
 
-    function formatDate(value) {
-      return new Date(value).toLocaleDateString("de-DE", {
-        weekday: "long",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        timeZone: "Europe/Berlin"
-      });
-    }
-
-    function getDelay(schedule, actual) {
-      if (!schedule || !actual) return null;
-
-      return Math.round(
-        (new Date(actual) - new Date(schedule)) / 60000
-      );
-    }
-
-    function isWeekday(date) {
-      const day = date.getDay();
-      return day >= 1 && day <= 5;
-    }
-
-    function nextWeekday(date) {
-      const result = new Date(date);
-
-      do {
-        result.setDate(result.getDate() + 1);
-      } while (!isWeekday(result));
-
-      return result;
-    }
-
-    function getTargetDate(timeValue) {
-      const [hours, minutes] = timeValue.split(":").map(Number);
-
-      const now = new Date();
-      let target = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        hours,
-        minutes,
-        0,
-        0
-      );
-
-      if (!isWeekday(target)) {
-        while (!isWeekday(target)) {
-          target = nextWeekday(target);
-        }
-      } else if (target <= now) {
-        target = nextWeekday(target);
+  async function mapWithLimit(items, limit, mapper) {
+    const results = new Array(items.length);
+    let next = 0;
+    async function worker() {
+      while (true) {
+        const index = next++;
+        if (index >= items.length) return;
+        try { results[index] = await mapper(items[index]); }
+        catch (error) { results[index] = { _error: error.message }; }
       }
-
-      return target;
     }
+    await Promise.all(Array.from({length:Math.min(limit, items.length)}, worker));
+    return results;
+  }
 
-    function getStatusText(delay) {
-      if (delay === null) return "Keine Prognose";
+  function renderJourney(journey, index, isBest) {
+    const dep = journey.departure || {};
+    const arr = journey.arrival || {};
+    const disruptions = journey.disruptions || [];
+    const delay = dep.delayMinutes;
+    const arrDelay = arr.delayMinutes;
+    const disruptionHtml = disruptions.map(d =>
+      `<div class="warn"><strong>${esc(d.headline || d.category || "Hinweis")}</strong><br>${esc(d.description || d.details || "")}</div>`
+    ).join("");
 
-      if (delay > 0) {
-        return delay + " Minuten Verspätung";
-      }
-
-      if (delay < 0) {
-        return Math.abs(delay) + " Minuten früher";
-      }
-
-      return "Pünktlich";
-    }
-
-    function isCancelled(connection) {
-      return connection.cancelled === true;
-    }
-
-    function getConnectionArrival(connection) {
-      return connection.arrival?.time ||
-        connection.arrival?.timeSchedule ||
-        null;
-    }
-
-    function getConnectionDeparture(connection) {
-      return connection.departure?.time ||
-        connection.departure?.timeSchedule ||
-        null;
-    }
-
-    function renderConnection(connection, index) {
-      const departure = connection.departure || {};
-      const arrival = connection.arrival || {};
-
-      const departureDelay = getDelay(
-        departure.timeSchedule,
-        departure.time
-      );
-
-      const arrivalDelay = getDelay(
-        arrival.timeSchedule,
-        arrival.time
-      );
-
-      const departurePlatform =
-        departure.platform?.name || "Nicht angegeben";
-
-      const arrivalPlatform =
-        arrival.platform?.name || "Nicht angegeben";
-
-      const forecastArrival =
-        arrival.time || arrival.timeSchedule;
-
-      const forecastDeparture =
-        departure.time || departure.timeSchedule;
-
-      return `
-        <div class="departure">
-          <strong>
-            ${index + 1}. ${escapeHtml(connection.line || "Zug")}
-          </strong>
-
-          <p>
-            🚉 Hochheim:
-            <strong>${formatTime(forecastDeparture)} Uhr</strong><br>
-            <span class="muted">
-              Plan: ${formatTime(departure.timeSchedule)} Uhr
-              · Gleis ${escapeHtml(departurePlatform)}
-            </span>
-          </p>
-
-          <p>
-            🏙️ Frankfurt Hbf:
-            <strong class="arrival-time">
-              ${formatTime(forecastArrival)} Uhr
-            </strong><br>
-            <span class="muted">
-              Plan: ${formatTime(arrival.timeSchedule)} Uhr
-              · Gleis ${escapeHtml(arrivalPlatform)}
-            </span>
-          </p>
-
-          <p>
-            Fahrzeit laut Fahrplan:
-            <strong>${connection.scheduledDurationMin ?? "–"} Minuten</strong>
-            <br>
-            Aktuelle Fahrzeit:
-            <strong>${connection.forecastDurationMin ?? "–"} Minuten</strong>
-          </p>
-
-          <p class="muted">
-            Abfahrt: ${escapeHtml(getStatusText(departureDelay))}<br>
-            Ankunft: ${escapeHtml(getStatusText(arrivalDelay))}
-          </p>
+    return `
+      <div class="card ${isBest ? "best" : ""}">
+        ${isBest ? '<span class="tag good">Späteste passende Verbindung</span>' : ""}
+        <div class="line">${esc(journey.displayNumber || journey.line || "Zug")} <span class="muted">· ${esc(journey.operator || "")}</span></div>
+        <div class="times">
+          <div><div class="muted">Hochheim</div><div class="time">${esc(dep.actual || dep.scheduled || "–")}</div><div class="small">Gleis ${esc(dep.platform || "–")}</div></div>
+          <div style="text-align:right"><div class="muted">Frankfurt Hbf</div><div class="time">${esc(arr.actual || arr.scheduled || "–")}</div><div class="small">Gleis ${esc(arr.platform || "–")}</div></div>
         </div>
-      `;
+        <div class="small">Fahrzeit ${esc(journey.durationMinutes ?? "–")} Min. · Abfahrt: ${esc(delayText(delay))} · Ankunft: ${esc(delayText(arrDelay))}</div>
+        ${journey.routeValidation?.frankfurtFoundAfterHochheim ? '<div class="small good">✓ Fahrtverlauf über Hochheim nach Frankfurt bestätigt</div>' : ""}
+        ${disruptionHtml}
+      </div>`;
+  }
+
+  async function checkConnection() {
+    const requestedArrival = arrivalInput.value;
+    if (!requestedArrival) {
+      statusBox.innerHTML = '<div class="bad">Bitte zuerst eine Ankunftszeit auswählen.</div>';
+      return;
     }
 
-    async function checkConnection() {
-      const arrivalValue = arrivalInput.value;
+    checkButton.disabled = true;
+    statusBox.textContent = "⏳ RMV-Abfahrten und Fahrtdetails werden geprüft …";
 
-      if (!arrivalValue) {
-        statusBox.textContent =
-          "Bitte wähle zuerst eine Ankunftszeit.";
+    try {
+      const target = targetDateFor(requestedArrival);
+      const deadline = addMinutes(target, -RESERVE_MINUTES);
+      const searchStart = addMinutes(deadline, -SEARCH_WINDOW_MINUTES);
+      const start = dateAndTime(searchStart);
+      const deadlineParts = dateAndTime(deadline);
+
+      const board = await getJson("/rmv-departures", {
+        date:start.date, time:start.time, duration:SEARCH_WINDOW_MINUTES
+      });
+
+      const departures = board.result?.Departure || [];
+      const candidates = departures
+        .filter(item => LINES.has(getLine(item)))
+        .filter(item => item.time && item.JourneyDetailRef?.ref)
+        .filter(item => {
+          const time = String(item.time).slice(0,5);
+          return time >= start.time || start.date !== deadlineParts.date;
+        })
+        .slice(0, MAX_DETAIL_REQUESTS);
+
+      if (!candidates.length) {
+        statusBox.innerHTML = `
+          <h3>Keine passenden Abfahrten gefunden</h3>
+          <div class="warn">Im geprüften Zeitraum wurden keine Abfahrten der Linien S1, RE4 oder RE14 mit Fahrtdetail-Referenz geliefert.</div>
+          <p class="small">Reisetag: ${esc(target.toLocaleDateString("de-DE"))} · Suchbeginn: ${esc(start.time)} Uhr</p>`;
         return;
       }
 
-      checkButton.disabled = true;
+      statusBox.textContent = `⏳ ${candidates.length} mögliche Zugfahrten werden einzeln auf den Fahrtverlauf geprüft …`;
 
-      statusBox.textContent =
-        "⏳ Aktuelle Zugverbindungen werden abgerufen ...";
+      const journeys = await mapWithLimit(candidates, 4, async item => {
+        const line = getLine(item);
+        const time = String(item.time).slice(0,5);
+        const result = await getJson("/rmv-journey", {
+          date:start.date, time, line
+        });
+        return result.journey ? {...result.journey, _boardTime:time} : null;
+      });
 
-      try {
-        const targetDate = getTargetDate(arrivalValue);
-
-        const deadline = new Date(
-          targetDate.getTime() -
-          RESERVE_MINUTES * 60 * 1000
-        );
-
-        const searchStart = new Date(
-          deadline.getTime() -
-          SEARCH_WINDOW_MINUTES * 60 * 1000
-        );
-
-        const url = new URL(API_URL);
-
-        url.searchParams.set(
-          "timeStart",
-          searchStart.toISOString()
-        );
-
-        const response = await fetch(url.toString());
-
-        if (!response.ok) {
-          throw new Error(
-            "DB-Abfrage fehlgeschlagen: HTTP " +
-            response.status
-          );
-        }
-
-        const data = await response.json();
-
-        if (!Array.isArray(data.connections)) {
-          throw new Error(
-            "Die DB-Antwort enthält keine Verbindungen."
-          );
-        }
-
-        // Nur nicht ausgefallene Verbindungen berücksichtigen.
-        const validConnections = data.connections.filter(
-          connection => {
-            if (isCancelled(connection)) return false;
-
-            const arrivalTime =
-              getConnectionArrival(connection);
-
-            const departureTime =
-              getConnectionDeparture(connection);
-
-            if (!arrivalTime || !departureTime) return false;
-
-            const arrivalTimestamp = Date.parse(arrivalTime);
-            const departureTimestamp = Date.parse(departureTime);
-
-            if (
-              !Number.isFinite(arrivalTimestamp) ||
-              !Number.isFinite(departureTimestamp)
-            ) {
-              return false;
-            }
-
-            // Zug muss vor dem Ankunftszeit-Limit ankommen.
-            return (
-              arrivalTimestamp <= deadline.getTime() &&
-              arrivalTimestamp > departureTimestamp
-            );
-          }
-        );
-
-        // Die späteste noch rechtzeitige Ankunft zuerst.
-        validConnections.sort((a, b) =>
-          Date.parse(getConnectionArrival(b)) -
-          Date.parse(getConnectionArrival(a))
-        );
-
-        const bestConnections =
-          validConnections.slice(0, 3);
-
-        let html = `
-          <h3>🚉 Deine besten Zugverbindungen</h3>
-
-          <p class="muted">
-            Reisetag: ${escapeHtml(formatDate(targetDate))}
-          </p>
-
-          <p class="muted">
-            Gewünschte Ankunft: ${escapeHtml(arrivalValue)} Uhr
-            <br>
-            Späteste zulässige Ankunft:
-            ${formatTime(deadline.toISOString())} Uhr
-          </p>
-        `;
-
-        if (bestConnections.length === 0) {
-          html += `
-            <div class="notice">
-              ⚠️ Es wurde keine passende Verbindung gefunden,
-              die deine gewünschte Ankunftszeit einschließlich
-              der 5-Minuten-Reserve einhält.
-            </div>
-          `;
-        } else {
-          html += `
-            <div class="success">
-              ✓ ${bestConnections.length} passende
-              Verbindung(en) gefunden.
-            </div>
-          `;
-
-          bestConnections.forEach((connection, index) => {
-            html += renderConnection(connection, index);
-          });
-        }
-
-        // Nur Hinweise anzeigen, die erkennbar zur Strecke passen.
-        const allMessages = [
-          ...(data.messages?.notes || []),
-          ...(data.messages?.disruptions || [])
-        ];
-
-        const relevantMessages = allMessages.filter(message => {
-          const descriptions = message.descriptions || [];
-
-          return descriptions.some(description => {
-            const text = description.text || "";
-
-            return /hochheim|frankfurt|s1|s2|re14/i.test(text);
-          });
+      const valid = journeys
+        .filter(j => j && !j._error)
+        .filter(j => j.routeValidation?.hochheimFound && j.routeValidation?.frankfurtFoundAfterHochheim)
+        .filter(j => j.arrival?.actual || j.arrival?.scheduled)
+        .filter(j => {
+          const value = j.arrival.actual || j.arrival.scheduled;
+          const [h,m] = value.split(":").map(Number);
+          const arrival = new Date(target);
+          arrival.setHours(h,m,0,0);
+          return arrival <= deadline;
         });
 
-        const uniqueMessages = [
-          ...new Map(
-            relevantMessages.map(message => [
-              message.disruptionID ||
-              message.disruptionCommunicationID ||
-              message.messageID ||
-              JSON.stringify(message),
-              message
-            ])
-          ).values()
-        ];
+      valid.sort((a,b) => {
+        const av = a.departure?.actual || a.departure?.scheduled || "00:00";
+        const bv = b.departure?.actual || b.departure?.scheduled || "00:00";
+        return bv.localeCompare(av);
+      });
 
-        uniqueMessages.forEach(message => {
-          const description =
-            message.descriptions?.find(item =>
-              item.language === "deu"
-            );
-
-          if (description?.text) {
-            html += `
-              <div class="notice">
-                ⚠️ ${escapeHtml(description.text)}
-              </div>
-            `;
-          }
-        });
-
-        html += `
-          <p class="muted">
-            Datenquelle: Deutsche Bahn Open Data
-            <br>
-            Datenabruf: ${new Date().toLocaleTimeString("de-DE")}
-          </p>
-
-          <p class="muted">
-            Die Auswahl basiert auf den aktuell gelieferten
-            Prognosezeiten. Die tatsächliche Verkehrslage
-            kann sich bis zur Abfahrt noch ändern.
-          </p>
-        `;
-
-        statusBox.innerHTML = html;
-
-      } catch (error) {
-        statusBox.innerHTML = `
-          <div class="notice">
-            ❌ Die Verbindungen konnten nicht geladen werden.
-            <br>
-            ${escapeHtml(error.message)}
-          </div>
-        `;
-      } finally {
-        checkButton.disabled = false;
+      const unique = [];
+      const seen = new Set();
+      for (const j of valid) {
+        const key = `${j.line}|${j.departure?.scheduled}|${j.arrival?.scheduled}`;
+        if (!seen.has(key)) { seen.add(key); unique.push(j); }
       }
+
+      let html = `
+        <h3>🚉 Deine Zugverbindungen</h3>
+        <p class="small">Reisetag: ${esc(target.toLocaleDateString("de-DE", {weekday:"long", day:"2-digit", month:"2-digit", year:"numeric"}))}<br>
+        Wunsch-Ankunft: ${esc(requestedArrival)} Uhr · Späteste zulässige Ankunft: ${esc(deadlineParts.time)} Uhr<br>
+        Geprüft: S1, RE4 und RE14</p>`;
+
+      if (!unique.length) {
+        html += `<div class="warn">Keine bestätigte Verbindung gefunden, die Frankfurt rechtzeitig erreicht. Bitte prüfe auch frühere Abfahrten oder eine andere Ankunftszeit.</div>`;
+      } else {
+        html += `<div class="good"><strong>${unique.length} passende Verbindung(en) gefunden.</strong></div>`;
+        unique.slice(0,5).forEach((j,i) => { html += renderJourney(j,i,i===0); });
+      }
+
+      const failed = journeys.filter(j => j && j._error).length;
+      if (failed) {
+        html += `<div class="warn">${failed} Fahrtdetail-Abfrage(n) konnten nicht ausgewertet werden. Das Ergebnis kann daher unvollständig sein.</div>`;
+      }
+
+      html += `<p class="small section">Datenquelle: RMV · Abruf: ${esc(new Date().toLocaleTimeString("de-DE"))}<br>
+      Die Anzeige bildet den Stand des Datenabrufs ab. Verspätungen und Gleisänderungen können sich danach ändern.</p>`;
+      statusBox.innerHTML = html;
+
+    } catch (error) {
+      statusBox.innerHTML = `<div class="bad">❌ Die Verbindungen konnten nicht geladen werden.<br>${esc(error.message)}</div>`;
+    } finally {
+      checkButton.disabled = false;
     }
-  </script>
+  }
+
+  checkButton.addEventListener("click", checkConnection);
+})();
+</script>
 </body>
 </html>
