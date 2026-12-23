@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10243a">
-<title>Zug & Verkehr</title>
+<title>Georgs Pendel-Check</title>
 
 <style>
 :root {
@@ -47,9 +47,7 @@ main {
   box-shadow:0 8px 30px rgba(16,36,58,.07);
 }
 
-.header {
-  margin-bottom:22px;
-}
+.header { margin-bottom:22px; }
 
 .header h1 {
   margin:0;
@@ -61,6 +59,13 @@ main {
   margin:5px 0 0;
   color:var(--muted);
   font-size:14px;
+}
+
+.header .personal {
+  margin-top:3px;
+  color:var(--blue);
+  font-size:17px;
+  font-weight:700;
 }
 
 .route {
@@ -172,9 +177,7 @@ button:active { transform:scale(.99); }
 button:hover { background:#12588f; }
 button:disabled { opacity:.6; cursor:wait; }
 
-.results {
-  margin-top:25px;
-}
+.results { margin-top:25px; }
 
 .results h2 {
   margin:0 0 12px;
@@ -298,22 +301,20 @@ button:disabled { opacity:.6; cursor:wait; }
     gap:10px;
   }
 
-  .route-connector {
-    display:none;
-  }
+  .route-connector { display:none; }
 
-  .route-stop {
-    font-size:14px;
-  }
+  .route-stop { font-size:14px; }
 }
 
 @media (max-width:480px) {
   body { padding:10px; }
+
   main {
     margin:4px auto;
     padding:17px;
     border-radius:19px;
   }
+
   .route { padding:14px; }
   .settings { padding:15px; }
   .time { font-size:23px; }
@@ -326,7 +327,8 @@ button:disabled { opacity:.6; cursor:wait; }
 
   <header class="header">
     <h1>🚆 Zug & Verkehr</h1>
-    <p>Dein persönlicher Pendel-Check</p>
+    <p class="personal">Georgs Pendel-Check</p>
+    <p>Dein persönlicher Weg von Mommenheim nach Frankfurt</p>
   </header>
 
   <section class="route">
@@ -719,4 +721,3 @@ checkButton.addEventListener("click",checkConnection);
 </script>
 </body>
 </html>
-  
