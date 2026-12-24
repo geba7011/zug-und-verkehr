@@ -9,7 +9,7 @@ const RMV_API_BASE = "https://www.rmv.de/hapi";
 
 const TOMTOM_API_BASE = "https://api.tomtom.com";
 
-const VERSION = "0.7.2";
+const VERSION = "0.7.3";
 
 const STATIONS = {
   hochheim: "8002872",
@@ -180,7 +180,47 @@ function calculateDelay(scheduled, realtime) {
 // Haupt-Worker
 // ==================================================
 
+const PRODUCTION_HOST = "zug-verkehr-api.77versichert-drehung.workers.dev";
+
+async function previewAuthorized(request, env) {
+  const user = env.PREVIEW_AUTH_USER;
+  const password = env.PREVIEW_AUTH_PASSWORD;
+  if (typeof user !== "string" || !user || user.includes(":") ||
+      typeof password !== "string" || password.length < 24) return false;
+  const match = /^Basic ([A-Za-z0-9+/]+={0,2})$/i.exec(request.headers.get("Authorization") || "");
+  if (!match || match[1].length > 4096) return false;
+  try {
+    const supplied = Uint8Array.from(atob(match[1]), c => c.charCodeAt(0));
+    const expected = new TextEncoder().encode(user + ":" + password);
+    const key = await crypto.subtle.importKey("raw", crypto.getRandomValues(new Uint8Array(32)), {name:"HMAC",hash:"SHA-256"}, false, ["sign","verify"]);
+    const signature = await crypto.subtle.sign("HMAC", key, expected);
+    return await crypto.subtle.verify("HMAC", key, signature, supplied);
+  } catch {
+    return false;
+  }
+}
+
+function previewDenied(status) {
+  const headers = {"Cache-Control":"no-store", "Content-Type":"text/plain; charset=utf-8"};
+  if (status === 401) headers["WWW-Authenticate"] = 'Basic realm="Zug und Verkehr Preview", charset="UTF-8"';
+  return new Response("Preview access denied", {status, headers});
+}
+
 export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.hostname === PRODUCTION_HOST) return application.fetch(request, env);
+    if (url.protocol !== "https:") return previewDenied(403);
+    if (!await previewAuthorized(request, env)) return previewDenied(401);
+    const response = await application.fetch(request, env);
+    const headers = new Headers(response.headers);
+    for (const name of ["Access-Control-Allow-Origin","Access-Control-Allow-Methods","Access-Control-Allow-Headers"]) headers.delete(name);
+    headers.set("Cache-Control", "no-store");
+    return new Response(response.body, {status:response.status, statusText:response.statusText, headers});
+  }
+};
+
+const application = {
   async fetch(request, env) {
     const url = new URL(request.url);
 
