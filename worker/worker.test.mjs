@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const source = await readFile(new URL('./worker.js', import.meta.url), 'utf8');
 const {default: worker} = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
-const call = (path, env = {}) => worker.fetch(new Request('https://example.test' + path), env);
+const call = (path, env = {}) => worker.fetch(new Request('https://zug-verkehr-api.77versichert-drehung.workers.dev' + path), env);
 test('health and retired DB routes', async () => {
   const r = await call('/health');
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).version, '0.7.2');
+  assert.equal((await r.json()).version, '0.7.3');
   for (const p of ['/departures','/arrivals','/connections','/diagnostics']) assert.equal((await call(p)).status,404);
 });
 test('missing credentials', async () => {
@@ -125,5 +125,44 @@ test('partial cancellation and endpoint boarding restrictions', async () => {
       assert.equal(j.explicitlyUnavailable,expected);
       if(board.partCancelled) assert.equal(j.cancellation.partCancelled,true);
     }
+  } finally {globalThis.fetch=original;}
+});
+
+test('preview authentication fails closed before any upstream call', async () => {
+  const host='release-frontend-0-8-3-zug-verkehr-api.77versichert-drehung.workers.dev';
+  const env={PREVIEW_AUTH_USER:'tester',PREVIEW_AUTH_PASSWORD:'fixture-only-long-password-123',RMV_ACCESS_ID:'dummy',TOMTOM_API_KEY:'dummy'};
+  const auth='Basic '+Buffer.from(env.PREVIEW_AUTH_USER+':'+env.PREVIEW_AUTH_PASSWORD).toString('base64');
+  const req=(path,authorization,method='GET',hostname=host,scheme='https')=>new Request(scheme+'://'+hostname+path,{method,headers:authorization?{Authorization:authorization}:{}});
+  const original=globalThis.fetch;
+  let calls=0;
+  try {
+    globalThis.fetch=async()=>{calls++;return Response.json({Departure:[]});};
+    for(const path of ['/health','/rmv-test','/rmv-departures','/rmv-journey','/tomtom-route','/departures','/unknown']){
+      const r=await worker.fetch(req(path),env);
+      assert.equal(r.status,401);
+      assert.match(r.headers.get('WWW-Authenticate'),/^Basic /);
+      assert.equal(r.headers.get('Cache-Control'),'no-store');
+    }
+    for(const bad of ['Bearer abc','Basic !!!','Basic YQ==','Basic '+Buffer.from('tester:wrong').toString('base64')]){
+      assert.equal((await worker.fetch(req('/health',bad),env)).status,401);
+    }
+    for(const config of [{},{...env,PREVIEW_AUTH_PASSWORD:''},{...env,PREVIEW_AUTH_PASSWORD:'short'},{...env,PREVIEW_AUTH_USER:'bad:user'}]){
+      assert.equal((await worker.fetch(req('/health',auth),config)).status,401);
+    }
+    assert.equal((await worker.fetch(req('/health',null,'OPTIONS'),env)).status,401);
+    assert.equal((await worker.fetch(req('/health',auth,'GET',host,'http'),env)).status,403);
+    assert.equal((await worker.fetch(req('/health',null,'GET','zug-verkehr-api.77versichert-drehung.workers.dev.example.test'),env)).status,401);
+    assert.equal(calls,0);
+    const ok=await worker.fetch(req('/health',auth),env);
+    assert.equal(ok.status,200);
+    assert.equal((await ok.json()).version,'0.7.3');
+    assert.equal(ok.headers.get('Cache-Control'),'no-store');
+    assert.equal(ok.headers.get('Access-Control-Allow-Origin'),null);
+    assert.equal((await worker.fetch(req('/rmv-test',auth),env)).status,200);
+    assert.equal(calls,1);
+    assert.equal((await worker.fetch(req('/departures',auth),env)).status,404);
+    const prod=await call('/health',env);
+    assert.equal(prod.status,200);
+    assert.equal(prod.headers.get('Access-Control-Allow-Origin'),'*');
   } finally {globalThis.fetch=original;}
 });
