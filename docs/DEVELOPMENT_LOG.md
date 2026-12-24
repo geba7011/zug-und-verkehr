@@ -16,3 +16,10 @@
 - Produktiver Integrationstest anhand Nutzer-Screenshots, Abruf 12:19:21: Frontend v0.8.2, Reisetag 25.12.2026, Wunschankunft 08:30, vier Verbindungen; RE4 08:01–08:23, Gleise 2/1, Autofahrt 22 min, 22,9 km, Puffer 5 min, Abfahrt 07:34. Störungsmeldung vorhanden, keine sichtbaren neuen Fehler. Smoke-Test bestanden; keine vollständige Regression.
 - Offene Befunde: RMV-Encoding in API (Frontend-Beispiele korrekt), doppelte Störungsmeldung, fehlende separate Live-Verkehrszeit (0 min Verzögerung nicht als Nachweis freier Fahrt interpretieren), Feiertagslogik klären, doppelte Rohdaten im JourneyDetail. Keine Echtzeitprognose für getesteten Folgetag. Preview-Zugriffsschutz und reproduzierbare Wrangler-Version noch prüfen.
 - Release v0.7.1 abgeschlossen; nächste Entwicklungsphase v0.8.3 funktionale Stabilisierung. Keine weiteren Laufzeitänderungen in diesem Dokumentationscommit.
+
+## 2026-12-24 – Start v0.8.3 / Backend v0.7.2
+- Implementierungsplan freigegeben; Branch release/frontend-0.8.3 von main erstellt. Keine Produktivsetzung ohne Freigabe.
+- Erste Backend-Iteration: additive scheduledDate, realtimeDate, actualDate und cancellation-Felder; fehlende Werte bleiben null. Bestehende Felder bleiben erhalten.
+- Automatisierter synthetischer JourneyDetail-Test für Mitternacht und explizite Ausfallflags ergänzt; CI auf release/** erweitert.
+- Offene Punkte: RMV-Ausfallfeldsemantik anhand offizieller Dokumentation und realer Antworten verifizieren; fehlende Datumsfelder, DST, Dauerberechnung und Encoding weiter bearbeiten. Synthetische Fixtures belegen keine Provider-Semantik.
+- CI-Ergebnis und Preview-Abnahme noch offen. Frontend unverändert.
