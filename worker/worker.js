@@ -678,10 +678,14 @@ export default {
           const hochheim = stops[hochheimIndex];
           const frankfurt = stops[frankfurtIndex];
 
+          // HAFAS boarding/alighting restrictions are distinct from cancellations.
+          const boardingAllowed = explicitFlag(hochheim.rtBoarding) ?? explicitFlag(hochheim.boarding);
+          const alightingAllowed = explicitFlag(frankfurt.rtAlighting) ?? explicitFlag(frankfurt.alighting);
           const cancellation = {
             journeyCancelled: explicitFlag(selected.cancelled, journeyData.cancelled),
             departureCancelled: explicitFlag(hochheim.depCancelled, hochheim.cancelled),
-            arrivalCancelled: explicitFlag(frankfurt.arrCancelled, frankfurt.cancelled)
+            arrivalCancelled: explicitFlag(frankfurt.arrCancelled, frankfurt.cancelled),
+            partCancelled: explicitFlag(selected.partCancelled, journeyData.partCancelled)
           };
 
           const departureScheduled =
@@ -845,6 +849,9 @@ export default {
               direction: fixMojibake(selected.direction || null),
               journeyStatus: selected.JourneyStatus || null,
               cancellation,
+              boardingAllowed,
+              alightingAllowed,
+              explicitlyUnavailable: Object.values(cancellation).slice(0,3).includes(true) || boardingAllowed === false || alightingAllowed === false,
               prognosisType: selected.prognosisType || null,
 
               departure: {
