@@ -9,7 +9,7 @@ const RMV_API_BASE = "https://www.rmv.de/hapi";
 
 const TOMTOM_API_BASE = "https://api.tomtom.com";
 
-const VERSION = "0.7.1";
+const VERSION = "0.7.2";
 
 const STATIONS = {
   hochheim: "8002872",
@@ -97,6 +97,21 @@ function json(data, status = 200) {
     status,
     headers: corsHeaders
   });
+}
+
+// Preserve provider dates; never infer a missing date across midnight.
+function eventDates(scheduledDate, realtimeDate, realtimeTime) {
+  return {
+    scheduledDate: scheduledDate || null,
+    realtimeDate: realtimeTime ? realtimeDate || null : null,
+    actualDate: realtimeTime ? realtimeDate || null : scheduledDate || null
+  };
+}
+
+function explicitFlag(...values) {
+  if (values.some(v => v === true || v === "true")) return true;
+  if (values.some(v => v === false || v === "false")) return false;
+  return null;
 }
 
 function formatTime(value) {
@@ -635,6 +650,12 @@ export default {
           const hochheim = stops[hochheimIndex];
           const frankfurt = stops[frankfurtIndex];
 
+          const cancellation = {
+            journeyCancelled: explicitFlag(selected.cancelled, journeyData.cancelled),
+            departureCancelled: explicitFlag(hochheim.depCancelled, hochheim.cancelled),
+            arrivalCancelled: explicitFlag(frankfurt.arrCancelled, frankfurt.cancelled)
+          };
+
           const departureScheduled =
             hochheim.depTime || selected.time || null;
 
@@ -803,10 +824,12 @@ export default {
 
               direction: selected.direction || null,
               journeyStatus: selected.JourneyStatus || null,
+              cancellation,
               prognosisType: selected.prognosisType || null,
 
               departure: {
                 station: hochheim.name || "Hochheim (Main) Bf",
+                ...eventDates(hochheim.depDate || selected.date, hochheim.rtDepTime ? hochheim.rtDepDate : selected.rtDate, departureRealtime),
                 scheduled: formatTime(departureScheduled),
                 realtime: formatTime(departureRealtime),
                 actual: formatTime(departureActual),
@@ -820,6 +843,7 @@ export default {
 
               arrival: {
                 station: arrivalStationName,
+                ...eventDates(frankfurt.arrDate, frankfurt.rtArrDate, arrivalRealtime),
                 stationId: frankfurt.extId || null,
                 stationType: isDeepStation
                   ? "Frankfurt Hbf tief"
