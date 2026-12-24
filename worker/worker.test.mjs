@@ -7,7 +7,7 @@ const call = (path, env = {}) => worker.fetch(new Request('https://example.test'
 test('health and retired DB routes', async () => {
   const r = await call('/health');
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).version, '0.7.1');
+  assert.equal((await r.json()).version, '0.7.2');
   for (const p of ['/departures','/arrivals','/connections','/diagnostics']) assert.equal((await call(p)).status,404);
 });
 test('missing credentials', async () => {
@@ -38,5 +38,32 @@ test('TomTom routing with mocked upstream', async () => {
     const r = await call('/tomtom-route',{TOMTOM_API_KEY:'dummy'});
     assert.equal(r.status,200);
     assert.equal((await r.json()).route.travelTimeSeconds,1215);
+  } finally { globalThis.fetch = original; }
+});
+
+test('journey dates across midnight and explicit cancellation flags', async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async url => {
+      if (url.pathname.endsWith('/departureBoard')) return Response.json({Departure:[{
+        ProductAtStop:{name:'S1'},time:'23:47:00',date:'2026-12-24',
+        JourneyDetailRef:{ref:'fixture'},cancelled:false
+      }]});
+      assert.ok(url.pathname.endsWith('/journeyDetail'));
+      return Response.json({Stops:{Stop:[
+        {extId:'3006998',depDate:'2026-12-24',depTime:'23:47:00',rtDepDate:'2026-12-25',rtDepTime:'00:02:00',depCancelled:false},
+        {extId:'3007010',arrDate:'2026-12-25',arrTime:'00:18:00',arrCancelled:true}
+      ]}});
+    };
+    const r = await call('/rmv-journey?date=2026-12-24&time=23:47&line=S1',{RMV_ACCESS_ID:'dummy'});
+    assert.equal(r.status,200);
+    const {journey:j} = await r.json();
+    assert.equal(j.departure.scheduledDate,'2026-12-24');
+    assert.equal(j.departure.actualDate,'2026-12-25');
+    assert.equal(j.arrival.actualDate,'2026-12-25');
+    assert.equal(j.cancellation.journeyCancelled,false);
+    assert.equal(j.cancellation.departureCancelled,false);
+    assert.equal(j.cancellation.arrivalCancelled,true);
+    assert.equal(j.departure.scheduled,'23:47');
   } finally { globalThis.fetch = original; }
 });
