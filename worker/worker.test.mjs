@@ -65,5 +65,42 @@ test('journey dates across midnight and explicit cancellation flags', async () =
     assert.equal(j.cancellation.departureCancelled,false);
     assert.equal(j.cancellation.arrivalCancelled,true);
     assert.equal(j.departure.scheduled,'23:47');
+    assert.equal(j.departure.delayMinutes,15);
+    assert.equal(j.scheduledDurationMinutes,31);
+    assert.equal(j.durationMinutes,16);
+    assert.equal(j.realtimeDurationMinutes,null);
   } finally { globalThis.fetch = original; }
+});
+
+test('invalid calendar dates rejected before upstream', async () => {
+  for (const p of ['/rmv-departures?date=2026-02-30','/rmv-journey?date=2026-02-30&time=08:00&line=S1']) {
+    assert.equal((await call(p,{RMV_ACCESS_ID:'dummy'})).status,400);
+  }
+});
+test('mixed Unicode repair preserves valid text', async () => {
+  const original=globalThis.fetch;
+  try {
+    globalThis.fetch=async()=>Response.json({name:'RÃ¶dermark – SÃœWEX, AlleestraÃŸe, gültig 🚆'});
+    const r=await call('/rmv-test',{RMV_ACCESS_ID:'dummy'});
+    assert.equal((await r.json()).result.name,'Rödermark – SÜWEX, Alleestraße, gültig 🚆');
+  } finally {globalThis.fetch=original;}
+});
+test('Berlin DST and missing realtime dates', async () => {
+  const original=globalThis.fetch;
+  try {
+    for (const [date,dep,arr,expected] of [
+      ['2027-03-28','01:50','03:10',20],
+      ['2027-10-31','02:10','03:10',null],
+      ['2027-03-28','02:10','03:10',null]
+    ]) {
+      globalThis.fetch=async url=>Response.json(url.pathname.endsWith('/departureBoard')?{Departure:[{ProductAtStop:{name:'S1'},date,time:dep+':00',JourneyDetailRef:{ref:'fixture'}}]}:{Stops:{Stop:[{extId:'3006998',depDate:date,depTime:dep+':00',rtDepTime:dep+':00'},{extId:'3007010',arrDate:date,arrTime:arr+':00'}]}});
+      const r=await call('/rmv-journey?date='+date+'&time='+dep+'&line=S1',{RMV_ACCESS_ID:'dummy'});
+      assert.equal(r.status,200);
+      const j=(await r.json()).journey;
+      assert.equal(j.scheduledDurationMinutes,expected);
+      assert.equal(j.departure.actualDate,null);
+      assert.equal(j.durationMinutes,null);
+      assert.equal(j.cancellation.journeyCancelled,null);
+    }
+  } finally {globalThis.fetch=original;}
 });
