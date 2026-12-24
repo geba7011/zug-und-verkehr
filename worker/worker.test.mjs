@@ -104,3 +104,26 @@ test('Berlin DST and missing realtime dates', async () => {
     }
   } finally {globalThis.fetch=original;}
 });
+
+test('partial cancellation and endpoint boarding restrictions', async () => {
+  const original=globalThis.fetch;
+  try {
+    for (const [board,detail,dep,arr,expected] of [
+      [{partCancelled:true},{},{},{},false],
+      [{cancelled:true},{},{},{},true],
+      [{},{cancelled:true},{},{},true],
+      [{},{},{rtBoarding:false,boarding:true},{},true],
+      [{},{},{},{rtAlighting:false,alighting:true},true],
+      [{},{},{rtBoarding:true,boarding:false},{},false],
+      [{},{},{cancelled:true},{},true],
+      [{},{},{},{cancelled:true},true]
+    ]) {
+      globalThis.fetch=async url=>Response.json(url.pathname.endsWith('/departureBoard')?{Departure:[{ProductAtStop:{name:'S1'},date:'2026-12-24',time:'08:00:00',JourneyDetailRef:{ref:'fixture'},...board}]}:{...detail,Stops:{Stop:[{extId:'3006998',depDate:'2026-12-24',depTime:'08:00:00',...dep},{extId:'3007010',arrDate:'2026-12-24',arrTime:'08:31:00',...arr}]}});
+      const r=await call('/rmv-journey?date=2026-12-24&time=08:00&line=S1',{RMV_ACCESS_ID:'dummy'});
+      assert.equal(r.status,200);
+      const j=(await r.json()).journey;
+      assert.equal(j.explicitlyUnavailable,expected);
+      if(board.partCancelled) assert.equal(j.cancellation.partCancelled,true);
+    }
+  } finally {globalThis.fetch=original;}
+});
