@@ -48,3 +48,8 @@
 - Dashboard bestätigt separate Preview für release/frontend-0.8.3. Nutzer setzte Root directory auf worker und Include paths auf worker/**.
 - Build-Log 24.12.2026 12:19 UTC: Wrangler 4.177.0 verlangt [previews]. Leerer Abschnitt in worker/wrangler.toml ergänzt (Commit b736bbf2eec4d1a7d885cdda6602d69bff2de5d8), ausschließlich Entwicklungsbranch. Kein JavaScript geändert.
 - Neuer Build und CI noch zu bestätigen. Preview-Runtime-Secrets und Zugriffsschutz offen; keine Produktivsetzung oder Merge.
+
+### 2026-12-24 – Backend v0.7.3 Preview-Zugriffsschutz
+- Preview 460c01ae v0.7.2 Ready; P01 und P09 laut Nutzer-JSON bestanden (Produktion 0.7.1). Preview: https://release-frontend-0-8-3-zug-verkehr-api.77versichert-drehung.workers.dev. Zero Trust nicht aktiviert (Zahlungsmethode/Mehrverbrauch); Nutzer genehmigte Basic Auth.
+- Worker a02ebc7: exakter Produktionshostname ausgenommen, alle anderen Hosts fail-closed vor Routing, HTTPS erforderlich, Basic Auth mit HMAC-SHA256 verify, Passwort mindestens 24 Zeichen, keine Credential-Logs, no-store und kein CORS für Preview. PREVIEW_AUTH_USER/PREVIEW_AUTH_PASSWORD ausschließlich als Preview-Runtime-Secrets. Keine RMV/TomTom-Secrets vor Live-Sicherheitsprüfung. Kein Rate-Limit; starkes zufälliges Passwort erforderlich. Cross-Origin-Frontend-Preview später gesondert planen; neue Produktionsdomains erfordern explizite Anpassung. Host-Isolation in Cloudflare live prüfen.
+- Tests 3b2ff9c: neun bestehende Tests plus Auth-Szenarien (fehlende/falsche Credentials, malformed, OPTIONS, HTTP, Host-Suffix, upstream count, erlaubter Zugriff, CORS, DB 404, Produktion). CI und Cloudflare-Build noch zu bestätigen. Keine Produktivsetzung, kein Merge.
