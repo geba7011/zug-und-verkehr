@@ -23,3 +23,11 @@
 - Automatisierter synthetischer JourneyDetail-Test für Mitternacht und explizite Ausfallflags ergänzt; CI auf release/** erweitert.
 - Offene Punkte: RMV-Ausfallfeldsemantik anhand offizieller Dokumentation und realer Antworten verifizieren; fehlende Datumsfelder, DST, Dauerberechnung und Encoding weiter bearbeiten. Synthetische Fixtures belegen keine Provider-Semantik.
 - CI-Ergebnis und Preview-Abnahme noch offen. Frontend unverändert.
+
+### Backend 0.7.2 – zweite Iteration
+- Vorheriger CI-Lauf 51581286837: completed/success.
+- Kalenderdatum validiert; Abfahrtsmatching verlangt Datum und Uhrzeit. Dauer und Verspätung aus Berlin-Zeitpunkten statt Uhrzeitdifferenz. Fehlende oder mehrdeutige DST-Zeitpunkte bleiben null; gemischte Soll-/Prognose-Dauer möglich.
+- Zeichenreparatur auf einzelne fehlerhafte Sequenzen begrenzt; Richtung ebenfalls normalisiert. Raw-Original bleibt unverändert.
+- Referenz: https://www.vbb.de/fileadmin/user_upload/VBB/Dokumente/API-Datensaetze/hafas-api-dokumentation.pdf (2.45.0, Abschnitt 2.31); RMV 2.39.1 nicht identisch. cancelled am Board durch öffentliches VBB-XSD gestützt (https://github.com/derhuerst/vbb-hafas-docs/blob/master/vbb-hafas.xsd). depCancelled/arrCancelled nicht im PDF gefunden, bleiben vorläufig; keine Freigabe der Ausfalllogik ohne RMV-Nachweis. Fehlende Flags bleiben null.
+- Neue Tests: Mitternacht, ungültiges Kalenderdatum, gemischtes Unicode, DST-Lücke/Mehrdeutigkeit, fehlendes Prognosedatum. CI der neuen Commits noch nicht bestätigt.
+- Keine Produktivsetzung, kein Merge. Frontend unverändert.
