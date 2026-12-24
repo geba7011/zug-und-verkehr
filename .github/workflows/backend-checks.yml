@@ -1,0 +1,33 @@
+name: Backend checks
+on:
+  pull_request:
+    paths:
+      - 'worker/**'
+      - '.github/workflows/backend-checks.yml'
+  push:
+    branches: [release/backend-0.7.1]
+    paths:
+      - 'worker/**'
+      - '.github/workflows/backend-checks.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --input-type=module --check < worker/worker.js
+      - run: node --test worker/worker.test.mjs
+      - run: |
+          python - <<'PY'
+          import tomllib
+          from pathlib import Path
+          c = tomllib.loads(Path('worker/wrangler.toml').read_text())
+          assert c['name'] == 'zug-verkehr-api'
+          assert c['main'] == 'worker.js'
+          assert c['compatibility_date'] == '2026-12-19'
+          assert c['keep_vars'] is True
+          PY
