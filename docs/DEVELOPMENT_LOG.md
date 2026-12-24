@@ -43,3 +43,8 @@
 - Run 51581914377, Job 159425802532, Commit 6942f42: Logs geprüft, 9/9 Tests erfolgreich, 0 Fehler/Skip/Cancel; Syntax und TOML erfolgreich. Keine Codekorrektur erforderlich.
 - Nicht blockierende CI-Warnungen: checkout/setup-node v4 (Node 20), punycode DEP0040; separat modernisieren.
 - Preview-Verfahren anhand aktueller Cloudflare-Dokumentation geprüft: https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/ und https://developers.cloudflare.com/workers/previews/compare-workflows/. Branch-isolierte Worker Previews mit npx wrangler preview bevorzugt; versions upload erzeugt dagegen Version URLs mit Produktionsressourcen. Bestehende Builds ggf. mit irreversibler Migration; vor Änderung Dashboard prüfen und Zustimmung einholen. main und Produktionskommando unverändert lassen. Preview-spezifische Runtime-Secrets und Zugriffsschutz vor Live-API-Tests prüfen. Noch kein Cloudflare-Build ausgelöst oder bestätigt. Fachlicher Ausfallnachweis offen.
+
+### Cloudflare Preview – Build-Konfiguration
+- Dashboard bestätigt separate Preview für release/frontend-0.8.3. Nutzer setzte Root directory auf worker und Include paths auf worker/**.
+- Build-Log 24.12.2026 12:19 UTC: Wrangler 4.177.0 verlangt [previews]. Leerer Abschnitt in worker/wrangler.toml ergänzt (Commit b736bbf2eec4d1a7d885cdda6602d69bff2de5d8), ausschließlich Entwicklungsbranch. Kein JavaScript geändert.
+- Neuer Build und CI noch zu bestätigen. Preview-Runtime-Secrets und Zugriffsschutz offen; keine Produktivsetzung oder Merge.
