@@ -21,7 +21,7 @@ const STATIONS = {
 // Zeichencodierung
 // ==================================================
 
-function fixMojibake(value) {
+function repairWholeString(value) {
   if (typeof value !== "string") return value;
   if (!/[ÃÂâ]/.test(value)) return value;
 
@@ -74,6 +74,12 @@ function fixMojibake(value) {
   }
 }
 
+function fixMojibake(value) {
+  if (typeof value !== "string") return value;
+  // Repair individual UTF-8 byte sequences without touching valid adjacent Unicode.
+  return value.replace(/[ÃÂ][\u0080-\u00bf€‚ƒ„…†‡ˆ‰Š‹ŒœŽ‘’“”•–—˜™š›žŸÜ]|â[\u0080-\u00bf€‚ƒ„…†‡ˆ‰Š‹ŒœŽ‘’“”•–—˜™š›žŸ]{2}/g, repairWholeString);
+}
+
 function repairObjectStrings(value) {
   if (typeof value === "string") return fixMojibake(value);
 
@@ -100,7 +106,28 @@ function json(data, status = 200) {
 }
 
 // Preserve provider dates; never infer a missing date across midnight.
+function validDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const ms = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0,10) === value;
+}
+
+// Resolve Berlin wall time only if exactly one instant matches (DST ambiguity stays unknown).
+function berlinInstant(date, time) {
+  if (!validDate(date) || typeof time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time)) return null;
+  const full = time.length === 5 ? time + ":00" : time;
+  const nominal = Date.parse(date + "T" + full + "Z");
+  const fmt = new Intl.DateTimeFormat("sv-SE", {timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+  const matches = [60,120].map(offset => nominal-offset*60000).filter(ms => fmt.format(new Date(ms)).replace(" ","T") === date+"T"+full);
+  return matches.length === 1 ? matches[0] : null;
+}
+function datedMinutes(aDate,aTime,bDate,bTime) {
+  const a=berlinInstant(aDate,aTime), b=berlinInstant(bDate,bTime);
+  return a===null || b===null ? null : (b-a)/60000;
+}
 function eventDates(scheduledDate, realtimeDate, realtimeTime) {
+  scheduledDate = validDate(scheduledDate) ? scheduledDate : null;
+  realtimeDate = validDate(realtimeDate) ? realtimeDate : null;
   return {
     scheduledDate: scheduledDate || null,
     realtimeDate: realtimeTime ? realtimeDate || null : null,
@@ -422,7 +449,7 @@ export default {
             url.searchParams.get("duration") || 180
           );
 
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+          if (!validDate(requestedDate)) {
             return json({
               error: "Ungültiges Datum",
               version: VERSION
@@ -493,7 +520,7 @@ export default {
           const time = url.searchParams.get("time");
           const line = url.searchParams.get("line");
 
-          if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          if (!validDate(date)) {
             return json({
               error: "Datum fehlt oder ist ungültig",
               version: VERSION
@@ -559,6 +586,7 @@ export default {
           const matches = departures.filter(item =>
             getDepartureLine(item) === requestedLine &&
             item.time === requestedTime &&
+            item.date === date &&
             item.JourneyDetailRef?.ref
           );
 
@@ -665,15 +693,11 @@ export default {
           const arrivalScheduled = frankfurt.arrTime || null;
           const arrivalRealtime = frankfurt.rtArrTime || null;
 
-          const departureDelay = calculateDelay(
-            departureScheduled,
-            departureRealtime
-          );
+          const depDates = eventDates(hochheim.depDate || selected.date, hochheim.rtDepTime ? hochheim.rtDepDate : selected.rtDate, departureRealtime);
+          const arrDates = eventDates(frankfurt.arrDate, frankfurt.rtArrDate, arrivalRealtime);
+          const departureDelay = datedMinutes(depDates.scheduledDate, departureScheduled, depDates.realtimeDate, departureRealtime);
 
-          const arrivalDelay = calculateDelay(
-            arrivalScheduled,
-            arrivalRealtime
-          );
+          const arrivalDelay = datedMinutes(arrDates.scheduledDate, arrivalScheduled, arrDates.realtimeDate, arrivalRealtime);
 
           const departureActual =
             departureRealtime || departureScheduled;
@@ -681,20 +705,16 @@ export default {
           const arrivalActual =
             arrivalRealtime || arrivalScheduled;
 
-          const scheduledDuration = differenceMinutes(
-            departureScheduled,
-            arrivalScheduled
-          );
+          const nonnegative = n => n !== null && n >= 0 ? n : null;
+          const scheduledDuration = nonnegative(datedMinutes(depDates.scheduledDate, departureScheduled, arrDates.scheduledDate, arrivalScheduled));
 
           const realtimeDuration =
             departureRealtime && arrivalRealtime
-              ? differenceMinutes(departureRealtime, arrivalRealtime)
+              ? nonnegative(datedMinutes(depDates.realtimeDate, departureRealtime, arrDates.realtimeDate, arrivalRealtime))
               : null;
 
           const actualDuration =
-            realtimeDuration !== null
-              ? realtimeDuration
-              : scheduledDuration;
+            nonnegative(datedMinutes(depDates.actualDate, departureActual, arrDates.actualDate, arrivalActual));
 
           const departurePlatformRealtime =
             hochheim.rtDepTrack || selected.rtTrack || null;
@@ -822,14 +842,14 @@ export default {
                 destinationStationId: frankfurt.extId || null
               },
 
-              direction: selected.direction || null,
+              direction: fixMojibake(selected.direction || null),
               journeyStatus: selected.JourneyStatus || null,
               cancellation,
               prognosisType: selected.prognosisType || null,
 
               departure: {
                 station: hochheim.name || "Hochheim (Main) Bf",
-                ...eventDates(hochheim.depDate || selected.date, hochheim.rtDepTime ? hochheim.rtDepDate : selected.rtDate, departureRealtime),
+                ...depDates,
                 scheduled: formatTime(departureScheduled),
                 realtime: formatTime(departureRealtime),
                 actual: formatTime(departureActual),
@@ -843,7 +863,7 @@ export default {
 
               arrival: {
                 station: arrivalStationName,
-                ...eventDates(frankfurt.arrDate, frankfurt.rtArrDate, arrivalRealtime),
+                ...arrDates,
                 stationId: frankfurt.extId || null,
                 stationType: isDeepStation
                   ? "Frankfurt Hbf tief"
