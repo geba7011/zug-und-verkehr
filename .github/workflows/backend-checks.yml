@@ -5,7 +5,7 @@ on:
       - 'worker/**'
       - '.github/workflows/backend-checks.yml'
   push:
-    branches: [release/backend-0.7.1]
+    branches: ['release/**']
     paths:
       - 'worker/**'
       - '.github/workflows/backend-checks.yml'
