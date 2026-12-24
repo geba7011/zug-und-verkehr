@@ -55,3 +55,5 @@
 - Tests 3b2ff9c: neun bestehende Tests plus Auth-Szenarien (fehlende/falsche Credentials, malformed, OPTIONS, HTTP, Host-Suffix, upstream count, erlaubter Zugriff, CORS, DB 404, Produktion). CI und Cloudflare-Build noch zu bestätigen. Keine Produktivsetzung, kein Merge.
 
 - CI-Abnahme v0.7.3: Run 51585400593, Job 159437427766, Logs geprüft: 10/10 bestanden, 0 fail/cancel/skip; Syntax und TOML erfolgreich. Live-Preview-Abnahme weiterhin offen.
+
+- Live-Sicherheitsabnahme 24.12.2026: Preview-Builds db348c47 und 14418245 Ready. S01 Anmeldedialog ohne Credentials; S02 Benutzername als Variable, Passwort als verschlüsseltes Secret laut Screenshot; S03 falsche Credentials abgewiesen; S04 korrekte Credentials liefern Health v0.7.3; S05 Produktion liefert Health v0.7.1. Ergebnisse laut Nutzer-Tests. Grundlegende Sicherheitsabnahme bestanden; Persistenz bei Rebuild, Rate-Limiting, alternative Preview-Hosts und Frontend-CORS bleiben offen. RMV/TomTom-Live-Abnahme ausstehend. Kein Merge, keine Produktivsetzung.
