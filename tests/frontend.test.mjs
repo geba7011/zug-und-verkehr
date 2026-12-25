@@ -6,7 +6,7 @@ const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
 const context=vm.createContext({document:{getElementById:()=>node},localStorage:{getItem:()=>null},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates};})();"),context);
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -55,3 +55,8 @@ const coords=context.logic.routeCoordinates;
 test("route geometry preserves order",()=>assert.equal(JSON.stringify(coords([{lat:49.9,lon:8.2},{lat:50,lon:8.3}])),JSON.stringify([[49.9,8.2],[50,8.3]])));
 test("missing or short geometry rejected",()=>{assert.equal(coords(null),null);assert.equal(coords([{lat:49,lon:8}]),null);});
 test("invalid geometry rejected without joining gaps",()=>{assert.equal(coords([{lat:49,lon:8},{lat:91,lon:8}]),null);assert.equal(coords([{lat:49,lon:8},{lat:50,lon:"8"}]),null);});
+
+const traffic=context.logic.trafficSegments;
+test("traffic section preserves inclusive indices",()=>assert.equal(JSON.stringify(traffic([{sectionType:"TRAFFIC",startPointIndex:0,endPointIndex:2,magnitudeOfDelay:3}],3)),JSON.stringify([{start:0,end:2,severity:3}])));
+test("traffic ignores missing and invalid sections",()=>{assert.equal(traffic(null,3).length,0);assert.equal(traffic([{sectionType:"TRAFFIC",startPointIndex:0,endPointIndex:3,magnitudeOfDelay:2}],3).length,0);});
+test("traffic ignores nontraffic and unknown severity",()=>assert.equal(traffic([{sectionType:"TOLL",startPointIndex:0,endPointIndex:2,magnitudeOfDelay:2},{sectionType:"TRAFFIC",startPointIndex:0,endPointIndex:2,magnitudeOfDelay:0}],3).length,0));
