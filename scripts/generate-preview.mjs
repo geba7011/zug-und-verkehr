@@ -1,0 +1,11 @@
+import {readFileSync,writeFileSync} from "node:fs";
+const source=readFileSync(new URL("../index.html",import.meta.url),"utf8");
+const old='const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";';
+if(source.split(old).length!==2)throw Error("API_BASE mismatch");
+const path=new URL("../worker/worker.js",import.meta.url);
+const worker=readFileSync(path,"utf8");
+const start=worker.indexOf("const PREVIEW_HTML = ");
+const end=worker.indexOf("\nconst INTEGRATION_HTML",start);
+if(start<0||end<0)throw Error("Preview boundaries missing");
+const next=worker.slice(0,start)+"const PREVIEW_HTML = "+JSON.stringify(source.replace(old,"const API_BASE = location.origin;"))+";\n\n"+worker.slice(end);
+if(process.argv.includes("--check")){if(next!==worker)throw Error("Preview out of sync");}else writeFileSync(path,next);
