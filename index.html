@@ -116,6 +116,10 @@ button:disabled { opacity:.6; cursor:wait; }
   .settings { padding:15px; }
   .time { font-size:23px; }
 }
+#route-map { height:320px; max-height:55vh; margin-top:12px; border-radius:12px; }
+.map-panel summary { cursor:pointer; font-weight:700; }
+.map-panel button { width:auto; min-height:44px; margin-top:8px; }
+.leaflet-container { z-index:0; }
 </style>
 </head>
 <body>
@@ -161,7 +165,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.8.5";
+const APP_VERSION = "0.9.0-dev.1";
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
 const HOCHHEIM_BUFFER_MINUTES = 5;
@@ -370,7 +374,61 @@ function renderJourney(journey,isBest) {
     </article>`;
 }
 
+let activeMap=null;
+let mapGeneration=0;
+let leafletPromise=null;
+function routeCoordinates(points) {
+  if(!Array.isArray(points)||points.length<2||points.length>100000)return null;
+  if(!points.every(p=>p && Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180))return null;
+  return points.map(p=>[p.lat,p.lon]);
+}
+function clearRouteMap(){
+  mapGeneration++;
+  if(activeMap){activeMap.remove();activeMap=null;}
+}
+function loadLeaflet(){
+  if(window.L)return Promise.resolve(window.L);
+  if(!leafletPromise)leafletPromise=new Promise((resolve,reject)=>{
+    const css=document.createElement("link");
+    css.rel="stylesheet";css.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+    css.crossOrigin="anonymous";
+    const script=document.createElement("script");
+    script.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    script.integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
+    script.crossOrigin="anonymous";
+    const timer=setTimeout(()=>reject(new Error("Kartenbibliothek nicht verfügbar")),10000);
+    script.onload=()=>{clearTimeout(timer);window.L?resolve(window.L):reject(new Error("Kartenbibliothek fehlt"));};
+    script.onerror=()=>{clearTimeout(timer);reject(new Error("Kartenbibliothek nicht verfügbar"));};
+    document.head.append(css,script);
+  });
+  return leafletPromise;
+}
+function attachRouteMap(route){
+  const panel=document.getElementById("route-map-panel");
+  if(!panel)return;
+  const coords=routeCoordinates(route.points);
+  const note=document.getElementById("route-map-note");
+  const generation=mapGeneration;
+  if(!coords){note.textContent="Keine gültige Routengeometrie verfügbar.";return;}
+  panel.addEventListener("toggle",async()=>{
+    if(!panel.open)return;
+    if(activeMap){activeMap.invalidateSize();return;}
+    try{
+      const L=await loadLeaflet();
+      if(generation!==mapGeneration||!panel.open||activeMap)return;
+      activeMap=L.map("route-map",{scrollWheelZoom:false});
+      const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
+      tiles.on("tileerror",()=>{note.textContent="Basiskarte teilweise nicht verfügbar. Routendaten: TomTom.";});
+      tiles.addTo(activeMap);
+      const line=L.polyline(coords,{color:"#1769aa",weight:5}).addTo(activeMap);
+      L.circleMarker(coords[0],{radius:8,color:"#1769aa",fillOpacity:1}).addTo(activeMap).bindTooltip("Routenstart");
+      L.circleMarker(coords[coords.length-1],{radius:8,color:"#23834a",fillOpacity:1}).addTo(activeMap).bindTooltip("Routenziel Hochheim");
+      activeMap.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16});
+    }catch(error){if(generation===mapGeneration){if(activeMap){activeMap.remove();activeMap=null;}note.textContent="Karte nicht verfügbar. Die Abfahrtsempfehlung bleibt gültig.";}}
+  });
+}
 async function checkConnection() {
+  clearRouteMap();
   const requestedArrival = arrivalInput.value;
 
   if (!requestedArrival) {
@@ -497,6 +555,7 @@ async function checkConnection() {
               ${esc(trafficNote)}
             </div>
           </section>`;
+        html += `<details class="card map-panel" id="route-map-panel"><summary>Autoroute auf der Karte anzeigen</summary><p class="small" id="route-map-note">Routendaten: TomTom. Beim Öffnen werden externe Kartendienste geladen.</p><div id="route-map" aria-label="Autoroute nach Hochheim"></div></details>`;
       }
     }
 
@@ -510,6 +569,7 @@ async function checkConnection() {
       </p>`;
 
     statusBox.innerHTML = html;
+    try { attachRouteMap(route); } catch (_) { /* Karte ist optional. */ }
 
   } catch(error) {
     statusBox.innerHTML = `
