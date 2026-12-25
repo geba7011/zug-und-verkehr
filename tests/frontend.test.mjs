@@ -6,7 +6,7 @@ const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
 const context=vm.createContext({document:{getElementById:()=>node},localStorage:{getItem:()=>null},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate};})();"),context);
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -38,3 +38,15 @@ test("cancelled string excluded",()=>assert.equal(select([item("08:01",{cancelle
 test("delay does not extend prefilter deadline",()=>assert.equal(select([item("08:01",{rtDate:day,rtTime:"08:20:00"})],stamp("08:30"),stamp("07:36"),21).candidates.length,0));
 test("candidate cap reported",()=>assert.equal(select(Array.from({length:25},()=>item("08:01")),stamp("08:30"),stamp("07:20"),21).truncated,1));
 test("German date",()=>assert.equal(context.logic.germanDate(day),"28.12.2026"));
+
+const classify=context.logic.classifyDetail, stats=context.logic.searchStats;
+const noFrankfurt={status:"Fahrtverlauf erhalten, Zielhalt nicht eindeutig gefunden",hochheimFound:true,frankfurtFound:false,stopsFound:8};
+test("F28 valid route without Frankfurt is excluded, not error",()=>assert.equal(classify(noFrankfurt)._excluded,"NO_FRANKFURT_STOP"));
+test("F28 missing Hochheim remains error",()=>assert.throws(()=>classify({...noFrankfurt,hochheimFound:false})));
+test("F28 empty stop list remains error",()=>assert.throws(()=>classify({...noFrankfurt,stopsFound:0})));
+test("F28 unknown response remains error",()=>assert.throws(()=>classify({status:"RMV error"})));
+test("F28 valid journey retained",()=>{const j=journey();assert.equal(classify({status:"success",journey:j}),j);});
+test("F28 exclusions do not block recommendation",()=>{const j=journey();const r=stats([j,classify(noFrankfurt)],{missing:0,truncated:0},[j],[j]);assert.equal(r.incomplete,false);assert.equal(r.excluded,1);assert.equal(r.confirmed,1);});
+test("F28 technical failure still blocks recommendation",()=>assert.equal(stats([{_error:"timeout"}],{missing:0,truncated:0},[],[]).incomplete,true));
+test("F28 missing and truncated still block recommendation",()=>{for(const selection of [{missing:1,truncated:0},{missing:0,truncated:1}])assert.equal(stats([],selection,[],[]).incomplete,true);});
+test("F28 statistics reconcile duplicates and unsuitable journeys",()=>{const j=journey();const r=stats([j,j,j,classify(noFrankfurt),{_error:"timeout"}],{missing:0,truncated:0},[j,j],[j]);assert.equal(r.checked,r.excluded+r.unsuitable+r.duplicates+r.confirmed+r.failed);});
