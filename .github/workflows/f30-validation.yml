@@ -26,16 +26,16 @@ jobs:
           ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/staged-worker-upload.yml"); YAML.parse_file(".github/workflows/f30-validation.yml")'
           python3 scripts/f30-test.py
           node --test worker/worker.test.mjs
-      - name: Resolve dependency lock for review only
+      - name: Verify and install committed lockfile
         run: |
-          if test -f release-tools/package-lock.json; then
-            npm ci --engine-strict --prefix release-tools --no-audit --no-fund
-          else
-            npm install --prefix release-tools --package-lock-only --ignore-scripts --no-audit --no-fund
-            npm ci --engine-strict --prefix release-tools --no-audit --no-fund
-          fi
+          echo 'e896fbde3a7bb05e7460152665ec4337b602beff7b1f1754ba958a642508333d  release-tools/package-lock.json' | sha256sum -c -
+          npm ci --engine-strict --prefix release-tools --no-audit --no-fund
+          git diff --exit-code -- release-tools/package-lock.json
           release-tools/node_modules/.bin/wrangler --version
           release-tools/node_modules/.bin/wrangler versions upload --help
+      - name: Audit locked dependencies
+        working-directory: release-tools
+        run: npm audit --audit-level=low
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: f30-lockfile
