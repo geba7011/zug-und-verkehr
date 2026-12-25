@@ -59,3 +59,5 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 
 ### 2026-12-25 – Map dev.3
 - dev.2 central-ci and Pages checks successful at 5595114; screenshot confirms dev.2 labels, map and reset control; actual reset action and metrics not verified. dev.3 adds delay tooltips and preview-host-only maptest=1 synthetic traffic, independent of departure calculation; unknown severity violet. Two unit tests added. Origin label remains neutral for configurable origins; parking coordinates pending. No production merge. Real traffic data validation, license and CSS integrity pending.
+
+- dev.3 acceptance: commit 314a88c central-ci run 51830588696 and Cloudflare Pages successful. User screenshot confirms orange/red simulated segments, simulation warning and unchanged displayed 21-minute route time; user subsequently confirms delay tooltips (2/5 min) and normal mode without simulation. Functional simulation acceptance PASS; actual traffic payload semantics, license, CSS integrity, failure tests and exact parking destination remain open. No production merge.
