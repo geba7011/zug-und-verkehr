@@ -1,0 +1,57 @@
+name: F30 staged backend upload
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type UPLOAD-0.7.4-NO-DEPLOY'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: staged-worker-upload
+  cancel-in-progress: false
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'UPLOAD-0.7.4-NO-DEPLOY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staged-worker-upload
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 732c6c29c5b81a02fa94972f08b6f66b958ee3cc
+          persist-credentials: false
+      - name: Verify tested source
+        run: |
+          test "$(git rev-parse HEAD)" = 732c6c29c5b81a02fa94972f08b6f66b958ee3cc
+          test "$(git hash-object worker/worker.js)" = c74ba5daa44c86f62634ac869b0a263604b26848
+          node --test worker/worker.test.mjs
+      - name: Install pinned Wrangler
+        run: npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4.177.0
+      - name: Upload only
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_AUTH_USER: ${{ secrets.PREVIEW_AUTH_USER }}
+          PREVIEW_AUTH_PASSWORD: ${{ secrets.PREVIEW_AUTH_PASSWORD }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          umask 077
+          f="$(mktemp "$RUNNER_TEMP/worker-secrets.XXXXXX")"
+          trap 'rm -f "$f"' EXIT
+          python3 - "$f" <<'PY'
+          import os, sys, json
+          keys = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "PREVIEW_AUTH_USER", "PREVIEW_AUTH_PASSWORD")
+          if any(not os.environ.get(k) for k in keys):
+              sys.exit("Required configuration missing")
+          u, p = os.environ["PREVIEW_AUTH_USER"], os.environ["PREVIEW_AUTH_PASSWORD"]
+          if ":" in u or len(p) < 24:
+              sys.exit("Invalid preview credentials")
+          with open(sys.argv[1], "w") as f:
+              json.dump({"PREVIEW_AUTH_USER": u, "PREVIEW_AUTH_PASSWORD": p}, f)
+          PY
+          unset PREVIEW_AUTH_USER PREVIEW_AUTH_PASSWORD
+          "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" versions upload --name zug-verkehr-api --secrets-file "$f"
