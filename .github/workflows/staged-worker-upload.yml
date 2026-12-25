@@ -38,8 +38,10 @@ jobs:
           node --test worker/worker.test.mjs
       - name: Install locked Wrangler
         run: |
-          test -f release-tools/package-lock.json
+          echo 'e896fbde3a7bb05e7460152665ec4337b602beff7b1f1754ba958a642508333d  release-tools/package-lock.json' | sha256sum -c -
           npm ci --engine-strict --prefix release-tools --no-audit --no-fund
+          git diff --exit-code -- release-tools/package-lock.json
+          npm audit --prefix release-tools --audit-level=low
           mv release-tools "$RUNNER_TEMP/f30-wrangler"
           cp scripts/f30-guard.py "$RUNNER_TEMP/f30-guard.py"
       - name: Upload only
