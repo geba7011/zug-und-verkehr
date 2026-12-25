@@ -1,0 +1,37 @@
+name: Central CI
+on:
+  push:
+    branches: ['release/f30-upload-workflow']
+  pull_request:
+    branches: ['main']
+permissions:
+  contents: read
+jobs:
+  validate:
+    name: central-ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.22.0'
+      - name: Validate workflow and guard
+        run: |
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/staged-worker-upload.yml"); YAML.parse_file(".github/workflows/f30-validation.yml")'
+          python3 scripts/f30-test.py
+          node --input-type=module --check < worker/worker.js
+          node --test worker/worker.test.mjs
+          python3 -c "import tomllib; from pathlib import Path; c=tomllib.loads(Path('worker/wrangler.toml').read_text()); assert c['name']=='zug-verkehr-api' and c['main']=='worker.js' and c['keep_vars'] is True and c['compatibility_date']=='2026-12-19'"
+      - name: Verify and install committed lockfile
+        run: |
+          echo 'e896fbde3a7bb05e7460152665ec4337b602beff7b1f1754ba958a642508333d  release-tools/package-lock.json' | sha256sum -c -
+          npm ci --engine-strict --prefix release-tools --no-audit --no-fund
+          git diff --exit-code -- release-tools/package-lock.json
+          release-tools/node_modules/.bin/wrangler --version
+          release-tools/node_modules/.bin/wrangler versions upload --help
+      - name: Audit locked dependencies
+        working-directory: release-tools
+        run: npm audit --audit-level=low

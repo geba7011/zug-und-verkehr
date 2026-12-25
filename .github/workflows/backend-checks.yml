@@ -1,11 +1,7 @@
 name: Backend checks
 on:
-  pull_request:
-    paths:
-      - 'worker/**'
-      - '.github/workflows/backend-checks.yml'
   push:
-    branches: ['release/**']
+    branches: ['release/**', '!release/f30-upload-workflow']
     paths:
       - 'worker/**'
       - '.github/workflows/backend-checks.yml'

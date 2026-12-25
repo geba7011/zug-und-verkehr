@@ -1,0 +1,77 @@
+name: F30 staged backend upload
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type UPLOAD-0.7.4-NO-DEPLOY'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: staged-worker-upload
+  cancel-in-progress: false
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'UPLOAD-0.7.4-NO-DEPLOY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staged-worker-upload
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 732c6c29c5b81a02fa94972f08b6f66b958ee3cc
+          path: release-source
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.22.0'
+      - name: Verify tested source
+        working-directory: release-source
+        run: |
+          test "$(git rev-parse HEAD)" = 732c6c29c5b81a02fa94972f08b6f66b958ee3cc
+          test "$(git hash-object worker/worker.js)" = c74ba5daa44c86f62634ac869b0a263604b26848
+          node --test worker/worker.test.mjs
+      - name: Install locked Wrangler
+        run: |
+          echo 'e896fbde3a7bb05e7460152665ec4337b602beff7b1f1754ba958a642508333d  release-tools/package-lock.json' | sha256sum -c -
+          npm ci --engine-strict --prefix release-tools --no-audit --no-fund
+          git diff --exit-code -- release-tools/package-lock.json
+          npm audit --prefix release-tools --audit-level=low
+          mv release-tools "$RUNNER_TEMP/f30-wrangler"
+          cp scripts/f30-guard.py "$RUNNER_TEMP/f30-guard.py"
+      - name: Upload only
+        working-directory: release-source/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_AUTH_USER: ${{ secrets.PREVIEW_AUTH_USER }}
+          PREVIEW_AUTH_PASSWORD: ${{ secrets.PREVIEW_AUTH_PASSWORD }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          umask 077
+          f="$(mktemp "$RUNNER_TEMP/worker-secrets.XXXXXX")"
+          trap 'rm -f "$f"' EXIT
+          python3 - "$f" <<'PY'
+          import os, sys, json
+          keys = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "PREVIEW_AUTH_USER", "PREVIEW_AUTH_PASSWORD")
+          if any(not os.environ.get(k) for k in keys):
+              sys.exit("Required configuration missing")
+          u, p = os.environ["PREVIEW_AUTH_USER"], os.environ["PREVIEW_AUTH_PASSWORD"]
+          if ":" in u or len(p) < 24:
+              sys.exit("Invalid preview credentials")
+          with open(sys.argv[1], "w") as f:
+              json.dump({"PREVIEW_AUTH_USER": u, "PREVIEW_AUTH_PASSWORD": p}, f)
+          PY
+          unset PREVIEW_AUTH_USER PREVIEW_AUTH_PASSWORD
+          python3 "$RUNNER_TEMP/f30-guard.py" > "$RUNNER_TEMP/f30-before"
+          rc=0
+          "$RUNNER_TEMP/f30-wrangler/node_modules/.bin/wrangler" versions upload --name zug-verkehr-api --secrets-file "$f" || rc=$?
+          python3 "$RUNNER_TEMP/f30-guard.py" > "$RUNNER_TEMP/f30-after"
+          cmp "$RUNNER_TEMP/f30-before" "$RUNNER_TEMP/f30-after"
+          exit "$rc"
