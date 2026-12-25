@@ -161,7 +161,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.8.4";
+const APP_VERSION = "0.8.5";
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
 const HOCHHEIM_BUFFER_MINUTES = 5;
@@ -296,6 +296,17 @@ async function getJson(path,params,deadline=Date.now()+TOTAL_TIMEOUT_MS) {
   }finally{clearTimeout(timer);}
 }
 
+function classifyDetail(result){
+  if(result?.status==="success" && result.journey?.routeValidation?.hochheimFound===true && result.journey.routeValidation.frankfurtFoundAfterHochheim===true) return result.journey;
+  if(result?.status==="Fahrtverlauf erhalten, Zielhalt nicht eindeutig gefunden" && result.hochheimFound===true && result.frankfurtFound===false && Number.isInteger(result.stopsFound) && result.stopsFound>0) return {_excluded:"NO_FRANKFURT_STOP"};
+  throw new Error("Fahrtdetails nicht bestätigt");
+}
+function searchStats(journeys,selection,valid,unique){
+  const failed=journeys.filter(j=>j?._error).length;
+  const excluded=journeys.filter(j=>j?._excluded).length;
+  const assessed=journeys.length-failed-excluded;
+  return {checked:journeys.length,failed,excluded,assessed,unsuitable:assessed-valid.length,duplicates:valid.length-unique.length,confirmed:unique.length,missing:selection.missing,truncated:selection.truncated,incomplete:failed+selection.missing+selection.truncated>0};
+}
 async function mapWithLimit(items,limit,mapper) {
   const results = new Array(items.length);
   let next = 0;
@@ -410,13 +421,12 @@ async function checkConnection() {
         journeyToken:item.journeyToken
       },deadline);
 
-      if(!result.journey)throw new Error("Fahrtdetails nicht bestätigt");
-      return {...result.journey,_boardTime:time};
+      return classifyDetail(result);
     });
 
     const failed=journeys.filter(j=>j && j._error).length;
     const incomplete=failed+selection.missing+selection.truncated>0;
-    const valid = journeys.filter(j=>j && !j._error)
+    const valid = journeys.filter(j=>j && !j._error && !j._excluded)
       .map(j=>assessJourney(j,target.getTime(),Date.now(),driveMinutes))
       .filter(Boolean).sort((a,b)=>b._dep-a._dep);
 
@@ -432,6 +442,7 @@ async function checkConnection() {
       }
     }
 
+    const stats=searchStats(journeys,selection,valid,unique);
     let html = `
       <h2>🚉 Deine Zugverbindungen</h2>
       <div class="result-meta">
@@ -442,6 +453,7 @@ async function checkConnection() {
         Geprüft: S1, RE4 und RE14 · 5 Minuten Gesamtpuffer in Hochheim
       </div>`;
 
+    html += `<div class="result-meta">Suchstatistik: ${stats.checked} Detailprüfungen · ${stats.excluded} ohne Frankfurt-Halt · ${stats.unsuitable} sonstige fachliche Ausschlüsse · ${stats.duplicates} Duplikate · ${stats.confirmed} bestätigt · ${stats.failed} technische Fehler · ${stats.missing} fehlende Fahrtdaten · ${stats.truncated} nicht geprüft.</div>`;
     if(incomplete) html += `<div class="warn">Verbindungsprüfung unvollständig: ${failed} fehlgeschlagene Detailabfragen, ${selection.missing} fehlende Fahrtdaten, ${selection.truncated} nicht geprüfte Kandidaten. Keine Abfahrtsempfehlung.</div>`;
     if (!unique.length) {
       html += `
