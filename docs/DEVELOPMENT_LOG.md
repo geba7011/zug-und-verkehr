@@ -63,3 +63,8 @@
 - P08 /departures liefert erwarteten Fehler Endpoint nicht gefunden, Version 0.7.3. Weitere archivierte Endpunkte in diesem Schritt nicht erneut einzeln geprüft.
 - P09 produktiver Health Check meldet online, Version 0.7.1. Kein Merge, keine Produktivsetzung.
 - Vor Freigabe alternative/ältere Preview-Hosts und Secret-Isolation prüfen; insbesondere frühere ungeschützte Preview-Versionen. Realer Ausfallnachweis, Frontend-CORS und Rebuild-Persistenz bleiben offen. P02–P06 hier nicht erneut bewertet.
+
+### 2026-12-25 – Preview-Sicherheitsnachprüfung
+- S06: alter Deployment-Host 460c01ae liefert laut Screenshot Health v0.7.2 ohne sichtbare Anmeldung. Nutzer löschte dieses Preview-Deployment über Dashboard. S07.1: danach Cloudflare 1101 (09:21:02 UTC), kein erfolgreicher Health Check; vollständige Deaktivierung nicht bewiesen.
+- S07.2: aktuelle Branch-Preview Health v0.7.3; S07.3: Produktion Health v0.7.1. S08: erneuter Anmeldedialog laut Screenshot. S09.1/2: alternative Hosts 65c7153a und 225c4421 verlangen laut Nutzer beide Anmeldung. Nur Health getestet, keine Upstream-Aufrufe.
+- Grundlegender Zugriffsschutz der getesteten aktuellen Preview-Hosts bestätigt. Vollständige Altversion-Deaktivierung, übrige Hosts (einschließlich älterer Produktions-Version-URLs), Secret-Isolation, Rate-Limiting, Rebuild-Persistenz und Frontend-CORS bleiben offen. Kein Merge, keine Produktivsetzung, keine Laufzeitänderung durch Dokumentationscommit.
