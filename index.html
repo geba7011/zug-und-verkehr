@@ -116,7 +116,7 @@ button:disabled { opacity:.6; cursor:wait; }
   .settings { padding:15px; }
   .time { font-size:23px; }
 }
-#route-map { height:320px; max-height:55vh; margin-top:12px; border-radius:12px; }
+#route-map { height:clamp(280px,48vh,480px); max-height:60vh; margin-top:12px; border-radius:12px; }
 .map-panel summary { cursor:pointer; font-weight:700; }
 .map-panel button { width:auto; min-height:44px; margin-top:8px; }
 .leaflet-container { z-index:0; }
@@ -165,7 +165,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.9.0-dev.1";
+const APP_VERSION = "0.9.0-dev.2";
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
 const HOCHHEIM_BUFFER_MINUTES = 5;
@@ -382,6 +382,10 @@ function routeCoordinates(points) {
   if(!points.every(p=>p && Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180))return null;
   return points.map(p=>[p.lat,p.lon]);
 }
+function trafficSegments(sections,count){
+  if(!Array.isArray(sections))return [];
+  return sections.filter(s=>s && s.sectionType==="TRAFFIC" && Number.isInteger(s.startPointIndex) && Number.isInteger(s.endPointIndex) && s.startPointIndex>=0 && s.endPointIndex<count && s.endPointIndex>s.startPointIndex && [1,2,3,4].includes(s.magnitudeOfDelay)).map(s=>({start:s.startPointIndex,end:s.endPointIndex,severity:s.magnitudeOfDelay}));
+}
 function clearRouteMap(){
   mapGeneration++;
   if(activeMap){activeMap.remove();activeMap=null;}
@@ -409,6 +413,12 @@ function attachRouteMap(route){
   const coords=routeCoordinates(route.points);
   const note=document.getElementById("route-map-note");
   const generation=mapGeneration;
+  const summary=document.getElementById("route-map-summary");
+  const parts=[];
+  if(Number.isFinite(route.distanceMeters)&&route.distanceMeters>=0)parts.push((route.distanceMeters/1000).toLocaleString("de-DE",{maximumFractionDigits:1})+" km");
+  if(Number.isFinite(route.travelTimeSeconds)&&route.travelTimeSeconds>=0)parts.push(Math.round(route.travelTimeSeconds/60)+" Min.");
+  summary.textContent=parts.join(" · ");
+  const reset=document.getElementById("route-map-reset");
   if(!coords){note.textContent="Keine gültige Routengeometrie verfügbar.";return;}
   panel.addEventListener("toggle",async()=>{
     if(!panel.open)return;
@@ -421,9 +431,13 @@ function attachRouteMap(route){
       tiles.on("tileerror",()=>{note.textContent="Basiskarte teilweise nicht verfügbar. Routendaten: TomTom.";});
       tiles.addTo(activeMap);
       const line=L.polyline(coords,{color:"#1769aa",weight:5}).addTo(activeMap);
-      L.circleMarker(coords[0],{radius:8,color:"#1769aa",fillOpacity:1}).addTo(activeMap).bindTooltip("Routenstart");
-      L.circleMarker(coords[coords.length-1],{radius:8,color:"#23834a",fillOpacity:1}).addTo(activeMap).bindTooltip("Routenziel Hochheim");
-      activeMap.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16});
+      const segments=trafficSegments(route.trafficSections,coords.length);
+      for(const s of segments)L.polyline(coords.slice(s.start,s.end+1),{color:s.severity>=3?"#b91c1c":"#d97706",weight:6}).addTo(activeMap);
+      document.getElementById("route-map-traffic").textContent=segments.length?"Blau: Route · Orange: gemeldete Verzögerung · Rot: schwere oder unbestimmte Verzögerung":"Blau: Route. Keine darstellbaren Verkehrsstörungen gemeldet; keine Aussage über freie Fahrt.";
+      L.circleMarker(coords[0],{radius:8,color:"#1769aa",fillOpacity:1}).addTo(activeMap).bindTooltip("Start",{permanent:true,direction:"top"});
+      L.circleMarker(coords[coords.length-1],{radius:8,color:"#23834a",fillOpacity:1}).addTo(activeMap).bindTooltip("Hochheim",{permanent:true,direction:"top"});
+      const fit=()=>activeMap?.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16});
+      fit(); reset.disabled=false; reset.onclick=fit;
     }catch(error){if(generation===mapGeneration){if(activeMap){activeMap.remove();activeMap=null;}note.textContent="Karte nicht verfügbar. Die Abfahrtsempfehlung bleibt gültig.";}}
   });
 }
@@ -555,7 +569,7 @@ async function checkConnection() {
               ${esc(trafficNote)}
             </div>
           </section>`;
-        html += `<details class="card map-panel" id="route-map-panel"><summary>Autoroute auf der Karte anzeigen</summary><p class="small" id="route-map-note">Routendaten: TomTom. Beim Öffnen werden externe Kartendienste geladen.</p><div id="route-map" aria-label="Autoroute nach Hochheim"></div></details>`;
+        html += `<details class="card map-panel" id="route-map-panel"><summary>Autoroute auf der Karte anzeigen</summary><p class="small" id="route-map-note">Routendaten: TomTom. Beim Öffnen werden externe Kartendienste geladen.</p><p id="route-map-summary"></p><div id="route-map" aria-label="Autoroute nach Hochheim"></div><p class="small" id="route-map-traffic"></p><button type="button" id="route-map-reset" disabled>Kartenausschnitt zurücksetzen</button></details>`;
       }
     }
 
