@@ -72,3 +72,7 @@
 ### 2026-12-25 – Frontend v0.8.3 erste Implementierung
 - index.html Commit 597660b71abc97ff5dbe8b74d532298f72ec7820: Berlin-Zeitstempel, konservative Abfahrt (Minimum Soll/Prognose), Ausschluss vergangener/nicht erreichbarer und explizit nicht nutzbarer Fahrten, Datum und Prognoseanzeige, Gleisänderung, identische Störungstexte, TomTom-Fallback, fehlende Verzögerung und 15-s-Timeout.
 - Versionsguard verlangt Backend 0.7.3; API_BASE bleibt vorläufig Produktion, daher Branch-Frontend noch nicht live nutzbar. Authentifizierte Preview-Integration ohne eingebettete Credentials erforderlich. Keine Produktivsetzung, kein Merge. Syntax, automatisierte Tests und Browser-Abnahme offen. RMV-Feldsemantik, Kandidatenlimit, Mitternachtsabfragen und Teilfehler gesondert prüfen.
+
+### 2026-12-25 – Frontend CI und geschützte Preview-Integration
+- Frontend-Tests b2af360, Workflow 59e9b25; Run 51762856144 Job 160021891879: Logs geprüft, 15/15 bestanden, 0 Fehler/Skip/Cancel. Synthetische Logiktests, keine Browser-Abnahme.
+- Worker 9bb7445: GET /app nur nach Preview-Authentifizierung; Produktionshost unverändert, /app dort 404. Eingebetteter Snapshot von index.html 597660b mit API_BASE=location.origin, no-store, CSP connect-src self, kein CORS. API-Version 0.7.3 unverändert. Snapshot-Duplikation vorläufig; Konsistenztest bdda0bd prüft HTML-Gleichheit, Auth und Header. Neue CI- und Cloudflare-Build-Abnahme ausstehend; Secrets-Persistenz erneut prüfen. Kein Merge, keine Produktivsetzung.
