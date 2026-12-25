@@ -59,7 +59,7 @@ test("invalid geometry rejected without joining gaps",()=>{assert.equal(coords([
 const traffic=context.logic.trafficSegments;
 test("traffic section preserves inclusive indices",()=>assert.equal(JSON.stringify(traffic([{sectionType:"TRAFFIC",startPointIndex:0,endPointIndex:2,magnitudeOfDelay:3}],3)),JSON.stringify([{start:0,end:2,severity:3}])));
 test("traffic ignores missing and invalid sections",()=>{assert.equal(traffic(null,3).length,0);assert.equal(traffic([{sectionType:"TRAFFIC",startPointIndex:0,endPointIndex:3,magnitudeOfDelay:2}],3).length,0);});
-test("traffic ignores nontraffic and unknown severity",()=>assert.equal(traffic([{sectionType:"TOLL",startPointIndex:0,endPointIndex:2,magnitudeOfDelay:2},{sectionType:"TRAFFIC",startPointIndex:0,endPointIndex:2,magnitudeOfDelay:0}],3).length,0));
+test("traffic ignores nontraffic but preserves unknown severity",()=>assert.equal(traffic([{sectionType:"TOLL",startPointIndex:0,endPointIndex:2,magnitudeOfDelay:2},{sectionType:"TRAFFIC",startPointIndex:0,endPointIndex:2,magnitudeOfDelay:0}],3).length,1));
 
 test("simulated traffic contains two valid adjacent sections",()=>{const s=context.logic.simulatedTraffic(10);assert.equal(traffic(s,10).length,2);assert.equal(s[0].endPointIndex,s[1].startPointIndex);assert.equal(s[1].endPointIndex,9);assert.equal(context.logic.simulatedTraffic(4).length,0);});
 test("delay labels distinguish unknown and short delays",()=>{const f=context.logic.trafficDelayLabel;assert.equal(f(undefined),"Verzögerungsdauer unbekannt");assert.equal(f(30),"Unter 1 Min. Verzögerung");assert.equal(f(120),"2 Min. Verzögerung (aufgerundet)");});
