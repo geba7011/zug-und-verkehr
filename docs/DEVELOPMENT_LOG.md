@@ -57,3 +57,9 @@
 - CI-Abnahme v0.7.3: Run 51585400593, Job 159437427766, Logs geprüft: 10/10 bestanden, 0 fail/cancel/skip; Syntax und TOML erfolgreich. Live-Preview-Abnahme weiterhin offen.
 
 - Live-Sicherheitsabnahme 24.12.2026: Preview-Builds db348c47 und 14418245 Ready. S01 Anmeldedialog ohne Credentials; S02 Benutzername als Variable, Passwort als verschlüsseltes Secret laut Screenshot; S03 falsche Credentials abgewiesen; S04 korrekte Credentials liefern Health v0.7.3; S05 Produktion liefert Health v0.7.1. Ergebnisse laut Nutzer-Tests. Grundlegende Sicherheitsabnahme bestanden; Persistenz bei Rebuild, Rate-Limiting, alternative Preview-Hosts und Frontend-CORS bleiben offen. RMV/TomTom-Live-Abnahme ausstehend. Kein Merge, keine Produktivsetzung.
+
+### 2026-12-25 – Weitere Live-Abnahme v0.7.3
+- P07 laut Nutzer-JSON erfolgreich: TomTom 22.935 m, 1247 s Fahrzeit, 1208 s ohne Verkehr, 0 s gemeldete Verzögerung, Live-/historische Fahrzeit null, trafficSections leer. Differenz 39 s; Live-Verkehrsqualität nicht nachgewiesen.
+- P08 /departures liefert erwarteten Fehler Endpoint nicht gefunden, Version 0.7.3. Weitere archivierte Endpunkte in diesem Schritt nicht erneut einzeln geprüft.
+- P09 produktiver Health Check meldet online, Version 0.7.1. Kein Merge, keine Produktivsetzung.
+- Vor Freigabe alternative/ältere Preview-Hosts und Secret-Isolation prüfen; insbesondere frühere ungeschützte Preview-Versionen. Realer Ausfallnachweis, Frontend-CORS und Rebuild-Persistenz bleiben offen. P02–P06 hier nicht erneut bewertet.
