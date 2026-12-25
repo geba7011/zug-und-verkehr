@@ -9,7 +9,49 @@ const RMV_API_BASE = "https://www.rmv.de/hapi";
 
 const TOMTOM_API_BASE = "https://api.tomtom.com";
 
-const VERSION = "0.7.3";
+const VERSION = "0.7.4";
+const UPSTREAM_TIMEOUT_MS = 6000;
+async function upstream(url, stage) {
+  const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {signal});
+    const data = response.ok ? await response.json() : null;
+    return {ok:response.ok,status:response.status,json:async()=>data};
+  } catch (error) {
+    const e = new Error(signal.aborted || error.name === "TimeoutError" ? "UPSTREAM_TIMEOUT" : "UPSTREAM_FAILURE");
+    e.stage = stage;
+    throw e;
+  }
+}
+function upstreamError(error, provider) {
+  const timeout = error.message === "UPSTREAM_TIMEOUT";
+  return json({status:provider+"-Abfrage fehlgeschlagen",code:timeout?"UPSTREAM_TIMEOUT":"UPSTREAM_FAILURE",stage:error.stage || "processing",version:VERSION},timeout?504:502);
+}
+const encoder = new TextEncoder();
+const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64 = value => Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+async function tokenKey(secret) {
+  return crypto.subtle.importKey("raw",encoder.encode("journey-token-v1:"+secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
+}
+async function issueJourneyToken(item,key) {
+  if(typeof item.JourneyDetailRef?.ref !== "string" || item.JourneyDetailRef.ref.length>4096 || !validDate(item.date) || !/^([01]\d|2[0-3]):[0-5]\d:00$/.test(item.time)) return null;
+  const payload=b64(encoder.encode(JSON.stringify({expires:Date.now()+600000,item:{
+    JourneyDetailRef:item.JourneyDetailRef,ProductAtStop:item.ProductAtStop,product:item.product,line:item.line,
+    date:item.date,time:item.time,rtDate:item.rtDate,rtTime:item.rtTime,rtTrack:item.rtTrack,
+    cancelled:item.cancelled,partCancelled:item.partCancelled,direction:item.direction,JourneyStatus:item.JourneyStatus,prognosisType:item.prognosisType
+  }})));
+  if(payload.length>12000) return null;
+  return payload+"."+b64(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(payload))));
+}
+async function readJourneyToken(token,secret) {
+  if(typeof token!=="string" || token.length>12100 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) return null;
+  try {
+    const [payload,signature]=token.split(".");
+    if(!await crypto.subtle.verify("HMAC",await tokenKey(secret),unb64(signature),encoder.encode(payload))) return null;
+    const parsed=JSON.parse(new TextDecoder().decode(unb64(payload)));
+    return parsed.expires>Date.now()?parsed.item:null;
+  } catch {return null;}
+}
 
 const STATIONS = {
   hochheim: "8002872",
@@ -292,7 +334,7 @@ const application = {
         originUrl.searchParams.set("limit", "1");
         originUrl.searchParams.set("language", "de-DE");
 
-        const originResponse = await fetch(originUrl);
+        const originResponse = await upstream(originUrl, "tomtom.geocode");
 
         if (!originResponse.ok) {
           return json({
@@ -343,7 +385,7 @@ const application = {
         routeUrl.searchParams.set("computeTravelTimeFor", "all");
         routeUrl.searchParams.set("language", "de-DE");
 
-        const routeResponse = await fetch(routeUrl);
+        const routeResponse = await upstream(routeUrl, "tomtom.route");
 
         if (!routeResponse.ok) {
           return json({
@@ -408,11 +450,7 @@ const application = {
           }
         });
       } catch (error) {
-        return json({
-          status: "TomTom-Routenabfrage fehlgeschlagen",
-          details: error.message,
-          version: VERSION
-        }, 502);
+        return upstreamError(error, "TomTom");
       }
     }
 
@@ -444,7 +482,7 @@ const application = {
           rmvUrl.searchParams.set("input", input);
           rmvUrl.searchParams.set("format", "json");
 
-          const response = await fetch(rmvUrl);
+          const response = await upstream(rmvUrl, "rmv.location");
 
           if (!response.ok) {
             return json({
@@ -534,7 +572,7 @@ const application = {
           rmvUrl.searchParams.set("rtMode", "SERVER_DEFAULT");
           rmvUrl.searchParams.set("format", "json");
 
-          const response = await fetch(rmvUrl);
+          const response = await upstream(rmvUrl, "rmv.departureBoard");
 
           if (!response.ok) {
             return json({
@@ -545,6 +583,14 @@ const application = {
           }
 
           const original = await response.json();
+          const result = repairObjectStrings(original);
+          const key = await tokenKey(env.RMV_ACCESS_ID);
+          if (Array.isArray(original.Departure)) {
+            await Promise.all(original.Departure.map(async (item,i)=>{
+              const token=await issueJourneyToken(item,key);
+              if(token) result.Departure[i].journeyToken=token;
+            }));
+          }
 
           return json({
             status: "RMV-Abfahrtsabfrage erfolgreich",
@@ -556,7 +602,7 @@ const application = {
             durationMinutes: duration,
             realtimeMode: "SERVER_DEFAULT",
             version: VERSION,
-            result: repairObjectStrings(original)
+            result
           });
         }
 
@@ -603,6 +649,14 @@ const application = {
             ).toUpperCase().replace(/\s/g, "");
           }
 
+          let selected;
+          const token = url.searchParams.get("journeyToken");
+          if (token !== null) {
+            selected = await readJourneyToken(token,env.RMV_ACCESS_ID);
+            if (!selected || selected.date !== date || selected.time !== time+":00" || getDepartureLine(selected)!==line.toUpperCase().replace(/\s/g,"")) {
+              return json({error:"Ungültige oder abgelaufene Fahrtreferenz",code:"INVALID_JOURNEY_TOKEN",version:VERSION},400);
+            }
+          } else {
           const departureUrl =
             new URL(`${RMV_API_BASE}/departureBoard`);
 
@@ -615,7 +669,7 @@ const application = {
           departureUrl.searchParams.set("rtMode", "SERVER_DEFAULT");
           departureUrl.searchParams.set("format", "json");
 
-          const departureResponse = await fetch(departureUrl);
+          const departureResponse = await upstream(departureUrl, "rmv.departureBoard");
 
           if (!departureResponse.ok) {
             return json({
@@ -675,7 +729,8 @@ const application = {
             }, 409);
           }
 
-          const selected = matches[0];
+          selected = matches[0];
+          }
           const journeyRef = selected.JourneyDetailRef.ref;
 
           const journeyUrl =
@@ -686,7 +741,7 @@ const application = {
           journeyUrl.searchParams.set("date", date);
           journeyUrl.searchParams.set("format", "json");
 
-          const journeyResponse = await fetch(journeyUrl);
+          const journeyResponse = await upstream(journeyUrl, "rmv.journeyDetail");
 
           if (!journeyResponse.ok) {
             return json({
@@ -951,11 +1006,7 @@ const application = {
         }
 
       } catch (error) {
-        return json({
-          status: "RMV-Verbindung fehlgeschlagen",
-          details: error.message,
-          version: VERSION
-        }, 502);
+        return upstreamError(error, "RMV");
       }
     }
 
