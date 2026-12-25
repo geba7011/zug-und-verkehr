@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.16.0'
+          node-version: '22.22.0'
       - name: Validate workflow and guard
         run: |
           ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/staged-worker-upload.yml"); YAML.parse_file(".github/workflows/f30-validation.yml")'
@@ -29,10 +29,10 @@ jobs:
       - name: Resolve dependency lock for review only
         run: |
           if test -f release-tools/package-lock.json; then
-            npm ci --prefix release-tools --no-audit --no-fund
+            npm ci --engine-strict --prefix release-tools --no-audit --no-fund
           else
             npm install --prefix release-tools --package-lock-only --ignore-scripts --no-audit --no-fund
-            npm ci --prefix release-tools --no-audit --no-fund
+            npm ci --engine-strict --prefix release-tools --no-audit --no-fund
           fi
           release-tools/node_modules/.bin/wrangler --version
           release-tools/node_modules/.bin/wrangler versions upload --help
