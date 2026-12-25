@@ -6,7 +6,7 @@ const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
 const context=vm.createContext({document:{getElementById:()=>node},localStorage:{getItem:()=>null},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney};})();"),context);
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -28,3 +28,13 @@ test("TomTom unavailable retains train without recommendation",()=>assert.equal(
 test("midnight journey",()=>{const j=journey();j.departure=event("23:55","2026-12-27");j.arrival=event("00:20");assert.ok(assess(j,stamp("00:30"),t("2026-12-27","23:00"),21));});
 test("DST ambiguity and gap rejected",()=>{assert.ok(Number.isNaN(t("2026-10-25","02:30")));assert.ok(Number.isNaN(t("2026-03-29","02:30")));});
 test("invalid calendar date rejected",()=>assert.ok(Number.isNaN(t("2026-02-30","08:00"))));
+
+const select=context.logic.selectCandidates;
+const item=(time,extra={})=>({ProductAtStop:{name:"S1"},date:day,time:time+":00",journeyToken:"original",...extra});
+test("prefilter unreachable and past",()=>assert.equal(select([item("07:30"),item("07:50"),item("08:01")],stamp("08:30"),stamp("07:30"),21).candidates.length,1));
+test("prefilter preserves original token and sorts latest first",()=>{const r=select([item("08:01"),item("08:15",{journeyToken:"exact.token"})],stamp("08:30"),stamp("07:20"),21);assert.equal(r.candidates[0].journeyToken,"exact.token");});
+test("missing token marks incomplete",()=>assert.equal(select([item("08:01",{journeyToken:null})],stamp("08:30"),stamp("07:20"),21).missing,1));
+test("cancelled string excluded",()=>assert.equal(select([item("08:01",{cancelled:"true"})],stamp("08:30"),stamp("07:20"),21).candidates.length,0));
+test("delay does not extend prefilter deadline",()=>assert.equal(select([item("08:01",{rtDate:day,rtTime:"08:20:00"})],stamp("08:30"),stamp("07:36"),21).candidates.length,0));
+test("candidate cap reported",()=>assert.equal(select(Array.from({length:25},()=>item("08:01")),stamp("08:30"),stamp("07:20"),21).truncated,1));
+test("German date",()=>assert.equal(context.logic.germanDate(day),"28.12.2026"));
