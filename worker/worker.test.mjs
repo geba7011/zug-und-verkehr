@@ -224,3 +224,22 @@ test('upstream failures are sanitized and timeout has distinct status',async()=>
  }
  }finally{globalThis.fetch=original;}
 });
+
+test('integration runner is preview-only, authenticated and syntactically valid', async()=>{
+ const host='https://release-frontend-0-8-3-zug-verkehr-api.77versichert-drehung.workers.dev';
+ const env={PREVIEW_AUTH_USER:'tester',PREVIEW_AUTH_PASSWORD:'a-long-test-password-123456789'};
+ assert.equal((await call('/tests')).status,404);
+ assert.equal((await worker.fetch(new Request(host+'/tests'),env)).status,401);
+ const headers={Authorization:'Basic '+btoa(env.PREVIEW_AUTH_USER+':'+env.PREVIEW_AUTH_PASSWORD)};
+ const r=await worker.fetch(new Request(host+'/tests',{headers}),env);
+ assert.equal(r.status,200);
+ assert.equal(r.headers.get('cache-control'),'no-store');
+ assert.match(r.headers.get('content-security-policy'),/connect-src 'self'/);
+ assert.equal(r.headers.get('access-control-allow-origin'),null);
+ const html=await r.text();
+ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const vm=await import('node:vm');
+ new vm.Script(script);
+ assert.ok(script.includes('params.set("journeyToken",candidate.journeyToken)'));
+ assert.equal((await worker.fetch(new Request(host+'/tests',{headers,method:'POST'}),env)).status,404);
+});
