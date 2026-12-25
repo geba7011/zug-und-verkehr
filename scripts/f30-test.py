@@ -29,7 +29,7 @@ class GuardTests(unittest.TestCase):
         self.assertNotIn("  push:",w)
         self.assertNotIn("  pull_request:",w)
         self.assertIn("github.ref == 'refs/heads/main'",w)
-        self.assertIn("npm ci --prefix release-tools",w)
+        self.assertIn("npm ci --engine-strict --prefix release-tools",w)
         self.assertEqual(w.count("versions upload --name"),1)
         self.assertNotIn("versions deploy",w)
         self.assertEqual(w.count('python3 "$RUNNER_TEMP/f30-guard.py"'),2)
