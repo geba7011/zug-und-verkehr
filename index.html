@@ -165,7 +165,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.9.0-rc.1";
+const APP_VERSION = "0.9.0-rc.2";
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
 const HOCHHEIM_BUFFER_MINUTES = 5;
@@ -437,6 +437,7 @@ function attachRouteMap(route){
     if(!panel.open)return;
     if(activeMap){activeMap.invalidateSize();return;}
     try{
+      if(window.location.hostname==="zug-verkehr-preview.pages.dev" && new URLSearchParams(window.location.search).get("mapfail")==="1")throw new Error("Simulierter Kartenausfall");
       const L=await loadLeaflet();
       if(generation!==mapGeneration||!panel.open||activeMap)return;
       activeMap=L.map("route-map",{scrollWheelZoom:false});
@@ -457,7 +458,7 @@ function attachRouteMap(route){
       L.circleMarker(coords[coords.length-1],{radius:8,color:"#23834a",fillOpacity:1}).addTo(activeMap).bindTooltip("Hochheim",{permanent:true,direction:"top"});
       const fit=()=>activeMap?.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16});
       fit(); reset.disabled=false; reset.onclick=fit;
-    }catch(error){if(generation===mapGeneration){if(activeMap){activeMap.remove();activeMap=null;}note.textContent="Karte nicht verfügbar. Die Abfahrtsempfehlung bleibt gültig.";}}
+    }catch(error){if(generation===mapGeneration){if(activeMap){activeMap.remove();activeMap=null;}note.textContent="Karte nicht verfügbar. Die bereits berechneten Verbindungsergebnisse bleiben unverändert.";}}
   });
 }
 async function checkConnection() {
