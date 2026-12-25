@@ -1,0 +1,43 @@
+name: F30 offline validation
+on:
+  push:
+    branches: ['release/f30-upload-workflow']
+  pull_request:
+    paths:
+      - '.github/workflows/*f30*'
+      - '.github/workflows/staged-worker-upload.yml'
+      - 'scripts/f30-*'
+      - 'release-tools/**'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Validate workflow and guard
+        run: |
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/staged-worker-upload.yml"); YAML.parse_file(".github/workflows/f30-validation.yml")'
+          python3 scripts/f30-test.py
+          node --test worker/worker.test.mjs
+      - name: Resolve dependency lock for review only
+        run: |
+          if test -f release-tools/package-lock.json; then
+            npm ci --prefix release-tools --no-audit --no-fund
+          else
+            npm install --prefix release-tools --package-lock-only --ignore-scripts --no-audit --no-fund
+            npm ci --prefix release-tools --no-audit --no-fund
+          fi
+          release-tools/node_modules/.bin/wrangler --version
+          release-tools/node_modules/.bin/wrangler versions upload --help
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: f30-lockfile
+          path: release-tools/package-lock.json
+          retention-days: 7
