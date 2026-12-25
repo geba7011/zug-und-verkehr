@@ -6,3 +6,5 @@ workers_dev = true
 
 [observability.logs]
 enabled = true
+
+[previews]
