@@ -160,7 +160,8 @@ button:disabled { opacity:.6; cursor:wait; }
 "use strict";
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
-const APP_VERSION = "0.8.2";
+// Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
+const APP_VERSION = "0.8.3";
 const HOCHHEIM_BUFFER_MINUTES = 5;
 const SEARCH_WINDOW_MINUTES = 180;
 const LINES = new Set(["S1","RE4","RE14"]);
@@ -192,31 +193,42 @@ function berlinParts(date) {
   return Object.fromEntries(parts.map(p => [p.type,p.value]));
 }
 
-function isWeekday(date) {
-  const day = date.getDay();
-  return day >= 1 && day <= 5;
+function berlinStamp(day,time) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || "") || !/^\d{2}:\d{2}$/.test(time || "")) return NaN;
+  const guess = Date.parse(day+"T"+time+":00Z");
+  const matches = [1,2].map(offset=>guess-offset*3600000).filter(ms=>{
+    if (!Number.isFinite(ms)) return false;
+    const p=dateAndTime(new Date(ms));
+    return p.date===day && p.time===time;
+  });
+  return matches.length===1 ? matches[0] : NaN;
 }
-
-function nextWeekday(date) {
-  const d = new Date(date);
-  do { d.setDate(d.getDate()+1); } while (!isWeekday(d));
-  return d;
-}
-
 function targetDateFor(timeValue) {
-  const [hours,minutes] = timeValue.split(":").map(Number);
-  const now = new Date();
-  let target = new Date(
-    now.getFullYear(),now.getMonth(),now.getDate(),
-    hours,minutes,0,0
-  );
-
-  if (!isWeekday(target) || target <= now) {
-    do { target = nextWeekday(target); } while (!isWeekday(target));
+  const now=Date.now();
+  const day=dateAndTime(new Date(now)).date;
+  const calendar=new Date(day+"T12:00:00Z");
+  for(let i=0;i<8;i++){
+    const weekday=calendar.getUTCDay();
+    const stamp=berlinStamp(calendar.toISOString().slice(0,10),timeValue);
+    if(weekday>=1 && weekday<=5 && stamp>now) return new Date(stamp);
+    calendar.setUTCDate(calendar.getUTCDate()+1);
   }
-  return target;
+  throw new Error("Ungültige Ankunftszeit");
 }
-
+function assessJourney(j,target,now,driveMinutes) {
+  if (!j?.routeValidation?.hochheimFound || !j.routeValidation.frankfurtFoundAfterHochheim ||
+      j.explicitlyUnavailable===true || j.boardingAllowed===false || j.alightingAllowed===false ||
+      j.cancellation?.journeyCancelled===true || j.cancellation?.departureCancelled===true ||
+      j.cancellation?.arrivalCancelled===true) return null;
+  const d=j.departure || {}, a=j.arrival || {};
+  const plan=berlinStamp(d.scheduledDate,d.scheduled);
+  const dep=berlinStamp(d.actualDate,d.actual);
+  const arr=berlinStamp(a.actualDate,a.actual);
+  if (![plan,dep,arr].every(Number.isFinite) || dep<=now || arr<dep || arr>target) return null;
+  const leave=Number.isFinite(driveMinutes) ? Math.min(plan,dep)-(driveMinutes+HOCHHEIM_BUFFER_MINUTES)*60000 : null;
+  if (leave!==null && leave<now) return null;
+  return {...j,_leave:leave,_dep:dep,_arr:arr};
+}
 function dateAndTime(date) {
   const p = berlinParts(date);
   return {
@@ -249,7 +261,7 @@ async function getJson(path,params) {
   Object.entries(params).forEach(([k,v]) =>
     url.searchParams.set(k,String(v))
   );
-  const response = await fetch(url.toString());
+  const response = await fetch(url.toString(), {signal:AbortSignal.timeout(15000)});
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data.status || data.error || `HTTP ${response.status}`);
@@ -285,7 +297,7 @@ function renderJourney(journey,isBest) {
   const disruptionHtml = disruptions.map(d =>
     `<div class="warn">
       <strong>${esc(d.headline || d.category || "Hinweis")}</strong><br>
-      ${esc(d.description || d.details || "")}
+      ${esc((d.description || d.details) === d.headline ? "" : (d.description || d.details || ""))}
     </div>`
   ).join("");
 
@@ -299,13 +311,13 @@ function renderJourney(journey,isBest) {
       <div class="times">
         <div>
           <div class="station">Hochheim</div>
-          <div class="time">${esc(dep.actual || dep.scheduled || "–")}</div>
-          <div class="platform">Gleis ${esc(dep.platform || "–")}</div>
+          <div class="time">${esc(dep.actual || dep.scheduled || "–")}</div><div class="detail">${esc(dep.actualDate || "")} · ${dep.realtimeAvailable ? "Prognose" : "Fahrplan"}</div>
+          <div class="platform">Gleis ${esc(dep.platform || "–")}${dep.platformChanged ? " · ⚠ Gleisänderung" : ""}</div>
         </div>
         <div>
           <div class="station">Frankfurt Hbf</div>
-          <div class="time">${esc(arr.actual || arr.scheduled || "–")}</div>
-          <div class="platform">Gleis ${esc(arr.platform || "–")}</div>
+          <div class="time">${esc(arr.actual || arr.scheduled || "–")}</div><div class="detail">${esc(arr.actualDate || "")} · ${arr.realtimeAvailable ? "Prognose" : "Fahrplan"}</div>
+          <div class="platform">Gleis ${esc(arr.platform || "–")}${arr.platformChanged ? " · ⚠ Gleisänderung" : ""}</div>
         </div>
       </div>
       <div class="detail">
@@ -344,17 +356,14 @@ async function checkConnection() {
         time:start.time,
         duration:SEARCH_WINDOW_MINUTES
       }),
-      getJson("/tomtom-route",{})
+      getJson("/tomtom-route",{}).catch(()=>null)
     ]);
 
-    const route = routeData.route || {};
+    const route = routeData?.route || {};
     const driveSeconds = Number(route.travelTimeSeconds);
 
-    if (!Number.isFinite(driveSeconds) || driveSeconds <= 0) {
-      throw new Error("TomTom hat keine gültige Fahrzeit für Mommenheim–Hochheim geliefert.");
-    }
-
-    const driveMinutes = Math.ceil(driveSeconds / 60);
+    const driveMinutes = Number.isFinite(driveSeconds) && driveSeconds > 0 ? Math.ceil(driveSeconds / 60) : null;
+    if (board.version !== "0.7.3") throw new Error("Frontend v0.8.3 benötigt Backend v0.7.3; Preview-Integration noch nicht eingerichtet.");
     const departures = board.result?.Departure || [];
 
     const candidates = departures
@@ -363,8 +372,8 @@ async function checkConnection() {
       .filter(item => {
         const itemDate = item.date || start.date;
         const itemTime = String(item.time).slice(0,5);
-        const itemStamp = new Date(`${itemDate}T${itemTime}:00`);
-        return !Number.isNaN(itemStamp.getTime()) && itemStamp <= target;
+        const itemStamp = berlinStamp(itemDate,itemTime);
+        return Number.isFinite(itemStamp) && itemStamp <= target.getTime() && item.cancelled !== true;
       })
       .slice(0,MAX_DETAIL_REQUESTS);
 
@@ -376,7 +385,7 @@ async function checkConnection() {
           S1, RE4 oder RE14 mit Fahrtdetail-Referenz geliefert.
         </div>
         <p class="small">
-          Reisetag: ${esc(target.toLocaleDateString("de-DE"))}
+          Reisetag: ${esc(target.toLocaleDateString("de-DE",{timeZone:"Europe/Berlin"}))}
           · Suchbeginn: ${esc(start.time)} Uhr
         </p>`;
       return;
@@ -401,33 +410,16 @@ async function checkConnection() {
         : null;
     });
 
-    const valid = journeys
-      .filter(j => j && !j._error)
-      .filter(j =>
-        j.routeValidation?.hochheimFound &&
-        j.routeValidation?.frankfurtFoundAfterHochheim
-      )
-      .filter(j => j.arrival?.actual || j.arrival?.scheduled)
-      .filter(j => {
-        const value = j.arrival.actual || j.arrival.scheduled;
-        const [h,m] = value.split(":").map(Number);
-        const arrival = new Date(target);
-        arrival.setHours(h,m,0,0);
-        return arrival <= target;
-      });
-
-    valid.sort((a,b) => {
-      const av = a.departure?.actual || a.departure?.scheduled || "00:00";
-      const bv = b.departure?.actual || b.departure?.scheduled || "00:00";
-      return bv.localeCompare(av);
-    });
+    const valid = journeys.filter(j=>j && !j._error)
+      .map(j=>assessJourney(j,target.getTime(),Date.now(),driveMinutes))
+      .filter(Boolean).sort((a,b)=>b._dep-a._dep);
 
     const unique = [];
     const seen = new Set();
 
     for (const j of valid) {
       const key =
-        `${j.line}|${j.departure?.scheduled}|${j.arrival?.scheduled}`;
+        `${j.line}|${j.departure?.scheduledDate}|${j.departure?.scheduled}|${j.arrival?.scheduledDate}|${j.arrival?.scheduled}`;
       if (!seen.has(key)) {
         seen.add(key);
         unique.push(j);
@@ -438,7 +430,7 @@ async function checkConnection() {
       <h2>🚉 Deine Zugverbindungen</h2>
       <div class="result-meta">
         Reisetag: ${esc(target.toLocaleDateString("de-DE",{
-          weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"
+          timeZone:"Europe/Berlin",weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"
         }))}<br>
         Wunsch-Ankunft: ${esc(requestedArrival)} Uhr<br>
         Geprüft: S1, RE4 und RE14 · 5 Minuten Gesamtpuffer in Hochheim
@@ -458,25 +450,15 @@ async function checkConnection() {
         </div>`;
 
       unique.slice(0,5).forEach((j,i) => {
-        html += renderJourney(j,i===0);
+        html += renderJourney(j,i===0 && driveMinutes!==null);
       });
 
       const best = unique[0];
       const trainDeparture = best.departure?.actual || best.departure?.scheduled;
 
-      if (trainDeparture) {
-        const [th,tm] = trainDeparture.split(":").map(Number);
-        const trainDate = new Date(target);
-        trainDate.setHours(th,tm,0,0);
-
-        const leaveHome = addMinutes(
-          trainDate,
-          -driveMinutes-HOCHHEIM_BUFFER_MINUTES
-        );
-
-        const trafficDelay = Math.round(
-          Number(route.trafficDelaySeconds || 0)/60
-        );
+      if (trainDeparture && best._leave!==null) {
+        const leaveHome = new Date(best._leave);
+        const trafficDelay = route.trafficDelaySeconds == null ? "nicht verfügbar" : Math.round(Number(route.trafficDelaySeconds)/60)+" Minuten";
 
         const trafficNote = route.liveTrafficTravelTimeSeconds == null
           ? "TomTom lieferte keine separate Live-Verkehrszeit; verwendet wird die berechnete Routenfahrzeit."
@@ -486,7 +468,7 @@ async function checkConnection() {
           <section class="card best">
             <span class="tag">🚗 Empfohlene Abfahrt von zu Hause</span>
             <div class="time">
-              ${esc(leaveHome.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}))} Uhr
+              ${esc(leaveHome.toLocaleString("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))} Uhr
             </div>
             <div class="detail">
               Für ${esc(best.displayNumber || best.line)} ab Hochheim um
@@ -494,13 +476,14 @@ async function checkConnection() {
               Autofahrt: ca. ${driveMinutes} Minuten · Gesamtpuffer in Hochheim:
               ${HOCHHEIM_BUFFER_MINUTES} Minuten.<br>
               Strecke: ${(Number(route.distanceMeters || 0)/1000).toFixed(1).replace(".",",")} km
-              · TomTom-Verkehrsverzögerung: ${trafficDelay} Minuten.<br>
+              · TomTom-Verkehrsverzögerung: ${esc(trafficDelay)}.<br>
               ${esc(trafficNote)}
             </div>
           </section>`;
       }
     }
 
+    if (driveMinutes===null) html += '<div class="warn">Keine gültige Autofahrzeit. Zugliste ohne bestätigte Erreichbarkeit; keine Abfahrtsempfehlung.</div>';
     const failed = journeys.filter(j => j && j._error).length;
 
     if (failed) {
@@ -515,7 +498,7 @@ async function checkConnection() {
       <p class="small section">
         Version ${APP_VERSION} · Datenquelle: RMV · Abruf:
         ${esc(new Date().toLocaleTimeString("de-DE"))}<br>
-        TomTom-Routenfahrzeit: ${driveMinutes} Minuten.
+        TomTom-Routenfahrzeit: ${driveMinutes===null ? "nicht verfügbar" : driveMinutes+" Minuten"}.
         Die Verkehrslage kann sich bis zur Abfahrt ändern.
       </p>`;
 
