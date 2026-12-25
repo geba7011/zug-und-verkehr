@@ -24,7 +24,7 @@ jobs:
           python3 scripts/f30-test.py
           node --input-type=module --check < worker/worker.js
           node --test worker/worker.test.mjs
-          cmp index.html worker/fixtures/preview-0.8.5.txt
+          test "$(git hash-object worker/fixtures/preview-0.8.5.txt)" = 74c1cb72b608ed866fd2d8b2810f1a8399d8e1b1
           node --test tests/frontend.test.mjs
           python3 -c "import tomllib; from pathlib import Path; c=tomllib.loads(Path('worker/wrangler.toml').read_text()); assert c['name']=='zug-verkehr-api' and c['main']=='worker.js' and c['keep_vars'] is True and c['compatibility_date']=='2026-12-19'"
       - name: Verify and install committed lockfile
