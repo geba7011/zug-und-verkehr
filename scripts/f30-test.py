@@ -23,6 +23,12 @@ class GuardTests(unittest.TestCase):
     def test_empty(self):
         self.d["result"]["deployments"]=[]
         with self.assertRaises(IndexError): g.verify(self.d)
+    def test_invalid_deployment_id(self):
+        self.d["result"]["deployments"][0]["id"]="invalid"
+        with self.assertRaises(ValueError): g.verify(self.d)
+    def test_missing_versions(self):
+        del self.d["result"]["deployments"][0]["versions"]
+        with self.assertRaises(KeyError): g.verify(self.d)
     def test_workflow(self):
         w=(p.parent/".github/workflows/staged-worker-upload.yml").read_text()
         self.assertIn("workflow_dispatch:",w)
@@ -30,6 +36,12 @@ class GuardTests(unittest.TestCase):
         self.assertNotIn("  pull_request:",w)
         self.assertIn("github.ref == 'refs/heads/main'",w)
         self.assertIn("npm ci --engine-strict --prefix release-tools",w)
+        self.assertIn("e896fbde3a7bb05e7460152665ec4337b602beff7b1f1754ba958a642508333d",w)
+        self.assertIn("sha256sum -c -",w)
+        self.assertIn("git diff --exit-code -- release-tools/package-lock.json",w)
+        self.assertLess(w.index("npm audit --prefix release-tools --audit-level=low"),w.index("CLOUDFLARE_API_TOKEN:"))
+        self.assertIn("|| rc=$?",w)
+        self.assertIn("exit \"$rc\"",w)
         self.assertEqual(w.count("versions upload --name"),1)
         self.assertNotIn("versions deploy",w)
         self.assertEqual(w.count('python3 "$RUNNER_TEMP/f30-guard.py"'),2)
