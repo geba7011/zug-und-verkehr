@@ -19,3 +19,5 @@
 
 ### 2026-12-25 – F29 gestufter Backend-Release
 - PR #3 CI 51770804884: 13/14, Preview-Snapshot-Vergleich gegen absichtlich unverändertes index.html 0.8.2 fehlgeschlagen. Korrektur: worker/fixtures/preview-0.8.5.txt exakt aus getestetem Frontend (Blob 74c1cb72b608ed866fd2d8b2810f1a8399d8e1b1); Test liest diese Referenz statt index.html. Alle Auth-/Header-/Gleichheitsassertions unverändert. HTML-Zwischenfixture entfernt, Textdatei verhindert reguläre HTML-Ausführung über Pages. Worker-Blob c74ba5daa44c86f62634ac869b0a263604b26848 und produktives index.html 979d953cc078267093c406a563608c2bcac442f7 unverändert. CI 51771068119 gestartet, Ergebnis noch offen. Fixture beim Frontend-Release entfernen und ursprünglichen Snapshot-Vergleich wiederherstellen. Kein Merge/Deployment.
+
+- F29 CI 51771068119 / Job 160048297795 erfolgreich, Log geprüft: Test 11 bestanden, 14/14, 0 fail/skip/cancel. Nur Dokumentation nach getesteter Codeversion geändert. Kein Merge/Deployment.
