@@ -166,3 +166,19 @@ test('preview authentication fails closed before any upstream call', async () =>
     assert.equal(prod.headers.get('Access-Control-Allow-Origin'),'*');
   } finally {globalThis.fetch=original;}
 });
+
+test('preview app is authenticated, same origin and matches frontend snapshot', async()=>{
+  const base='https://release-frontend-0-8-3-zug-verkehr-api.77versichert-drehung.workers.dev';
+  const env={PREVIEW_AUTH_USER:'tester',PREVIEW_AUTH_PASSWORD:'fixture-only-long-password-123'};
+  const auth='Basic '+Buffer.from(env.PREVIEW_AUTH_USER+':'+env.PREVIEW_AUTH_PASSWORD).toString('base64');
+  assert.equal((await worker.fetch(new Request(base+'/app'),env)).status,401);
+  assert.equal((await call('/app',env)).status,404);
+  const response=await worker.fetch(new Request(base+'/app',{headers:{Authorization:auth}}),env);
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('Content-Type'),/^text\/html/);
+  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'),null);
+  assert.match(response.headers.get('Content-Security-Policy'),/connect-src 'self'/);
+  const expected=(await readFile(new URL('../index.html',import.meta.url),'utf8')).replace('const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";','const API_BASE = location.origin;');
+  assert.equal(await response.text(),expected);
+});
