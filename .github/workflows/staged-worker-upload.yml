@@ -20,17 +20,30 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 732c6c29c5b81a02fa94972f08b6f66b958ee3cc
+          ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 732c6c29c5b81a02fa94972f08b6f66b958ee3cc
+          path: release-source
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
       - name: Verify tested source
+        working-directory: release-source
         run: |
           test "$(git rev-parse HEAD)" = 732c6c29c5b81a02fa94972f08b6f66b958ee3cc
           test "$(git hash-object worker/worker.js)" = c74ba5daa44c86f62634ac869b0a263604b26848
           node --test worker/worker.test.mjs
-      - name: Install pinned Wrangler
-        run: npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4.177.0
+      - name: Install locked Wrangler
+        run: |
+          test -f release-tools/package-lock.json
+          npm ci --prefix release-tools --no-audit --no-fund
+          mv release-tools "$RUNNER_TEMP/f30-wrangler"
+          cp scripts/f30-guard.py "$RUNNER_TEMP/f30-guard.py"
       - name: Upload only
-        working-directory: worker
+        working-directory: release-source/worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -54,4 +67,9 @@ jobs:
               json.dump({"PREVIEW_AUTH_USER": u, "PREVIEW_AUTH_PASSWORD": p}, f)
           PY
           unset PREVIEW_AUTH_USER PREVIEW_AUTH_PASSWORD
-          "$RUNNER_TEMP/wrangler/node_modules/.bin/wrangler" versions upload --name zug-verkehr-api --secrets-file "$f"
+          python3 "$RUNNER_TEMP/f30-guard.py" > "$RUNNER_TEMP/f30-before"
+          rc=0
+          "$RUNNER_TEMP/f30-wrangler/node_modules/.bin/wrangler" versions upload --name zug-verkehr-api --secrets-file "$f" || rc=$?
+          python3 "$RUNNER_TEMP/f30-guard.py" > "$RUNNER_TEMP/f30-after"
+          cmp "$RUNNER_TEMP/f30-before" "$RUNNER_TEMP/f30-after"
+          exit "$rc"
