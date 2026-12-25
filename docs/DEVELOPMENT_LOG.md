@@ -56,3 +56,6 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 
 ### 2026-12-25 – Map preview and dev.2
 - dev.1 central CI success run 51807078275; Pages preview deployed commit ccd3ab8 at 19:31 CET, one static file. iPad screenshot confirms map, route, markers and attribution; user reports interaction/repeat test passes. dev.2 adds validated traffic overlays, route metrics, endpoint labels, reset and responsive height; three traffic tests added. Live traffic section mapping, browser failure tests, CSS integrity and license review pending. No production merge.
+
+### 2026-12-25 – Map dev.3
+- dev.2 central-ci and Pages checks successful at 5595114; screenshot confirms dev.2 labels, map and reset control; actual reset action and metrics not verified. dev.3 adds delay tooltips and preview-host-only maptest=1 synthetic traffic, independent of departure calculation; unknown severity violet. Two unit tests added. Origin label remains neutral for configurable origins; parking coordinates pending. No production merge. Real traffic data validation, license and CSS integrity pending.
