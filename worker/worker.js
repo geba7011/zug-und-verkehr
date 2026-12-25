@@ -9,7 +9,49 @@ const RMV_API_BASE = "https://www.rmv.de/hapi";
 
 const TOMTOM_API_BASE = "https://api.tomtom.com";
 
-const VERSION = "0.7.1";
+const VERSION = "0.7.4";
+const UPSTREAM_TIMEOUT_MS = 6000;
+async function upstream(url, stage) {
+  const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {signal});
+    const data = response.ok ? await response.json() : null;
+    return {ok:response.ok,status:response.status,json:async()=>data};
+  } catch (error) {
+    const e = new Error(signal.aborted || error.name === "TimeoutError" ? "UPSTREAM_TIMEOUT" : "UPSTREAM_FAILURE");
+    e.stage = stage;
+    throw e;
+  }
+}
+function upstreamError(error, provider) {
+  const timeout = error.message === "UPSTREAM_TIMEOUT";
+  return json({status:provider+"-Abfrage fehlgeschlagen",code:timeout?"UPSTREAM_TIMEOUT":"UPSTREAM_FAILURE",stage:error.stage || "processing",version:VERSION},timeout?504:502);
+}
+const encoder = new TextEncoder();
+const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64 = value => Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
+async function tokenKey(secret) {
+  return crypto.subtle.importKey("raw",encoder.encode("journey-token-v1:"+secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
+}
+async function issueJourneyToken(item,key) {
+  if(typeof item.JourneyDetailRef?.ref !== "string" || item.JourneyDetailRef.ref.length>4096 || !validDate(item.date) || !/^([01]\d|2[0-3]):[0-5]\d:00$/.test(item.time)) return null;
+  const payload=b64(encoder.encode(JSON.stringify({expires:Date.now()+600000,item:{
+    JourneyDetailRef:item.JourneyDetailRef,ProductAtStop:item.ProductAtStop,product:item.product,line:item.line,
+    date:item.date,time:item.time,rtDate:item.rtDate,rtTime:item.rtTime,rtTrack:item.rtTrack,
+    cancelled:item.cancelled,partCancelled:item.partCancelled,direction:item.direction,JourneyStatus:item.JourneyStatus,prognosisType:item.prognosisType
+  }})));
+  if(payload.length>12000) return null;
+  return payload+"."+b64(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(payload))));
+}
+async function readJourneyToken(token,secret) {
+  if(typeof token!=="string" || token.length>12100 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) return null;
+  try {
+    const [payload,signature]=token.split(".");
+    if(!await crypto.subtle.verify("HMAC",await tokenKey(secret),unb64(signature),encoder.encode(payload))) return null;
+    const parsed=JSON.parse(new TextDecoder().decode(unb64(payload)));
+    return parsed.expires>Date.now()?parsed.item:null;
+  } catch {return null;}
+}
 
 const STATIONS = {
   hochheim: "8002872",
@@ -21,7 +63,7 @@ const STATIONS = {
 // Zeichencodierung
 // ==================================================
 
-function fixMojibake(value) {
+function repairWholeString(value) {
   if (typeof value !== "string") return value;
   if (!/[ÃÂâ]/.test(value)) return value;
 
@@ -74,6 +116,12 @@ function fixMojibake(value) {
   }
 }
 
+function fixMojibake(value) {
+  if (typeof value !== "string") return value;
+  // Repair individual UTF-8 byte sequences without touching valid adjacent Unicode.
+  return value.replace(/[ÃÂ][\u0080-\u00bf€‚ƒ„…†‡ˆ‰Š‹ŒœŽ‘’“”•–—˜™š›žŸÜ]|â[\u0080-\u00bf€‚ƒ„…†‡ˆ‰Š‹ŒœŽ‘’“”•–—˜™š›žŸ]{2}/g, repairWholeString);
+}
+
 function repairObjectStrings(value) {
   if (typeof value === "string") return fixMojibake(value);
 
@@ -95,8 +143,44 @@ function repairObjectStrings(value) {
 function json(data, status = 200) {
   return Response.json(data, {
     status,
-    headers: corsHeaders
+    headers: {...corsHeaders,"Content-Type":"application/json; charset=utf-8"}
   });
+}
+
+// Preserve provider dates; never infer a missing date across midnight.
+function validDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const ms = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0,10) === value;
+}
+
+// Resolve Berlin wall time only if exactly one instant matches (DST ambiguity stays unknown).
+function berlinInstant(date, time) {
+  if (!validDate(date) || typeof time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time)) return null;
+  const full = time.length === 5 ? time + ":00" : time;
+  const nominal = Date.parse(date + "T" + full + "Z");
+  const fmt = new Intl.DateTimeFormat("sv-SE", {timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+  const matches = [60,120].map(offset => nominal-offset*60000).filter(ms => fmt.format(new Date(ms)).replace(" ","T") === date+"T"+full);
+  return matches.length === 1 ? matches[0] : null;
+}
+function datedMinutes(aDate,aTime,bDate,bTime) {
+  const a=berlinInstant(aDate,aTime), b=berlinInstant(bDate,bTime);
+  return a===null || b===null ? null : (b-a)/60000;
+}
+function eventDates(scheduledDate, realtimeDate, realtimeTime) {
+  scheduledDate = validDate(scheduledDate) ? scheduledDate : null;
+  realtimeDate = validDate(realtimeDate) ? realtimeDate : null;
+  return {
+    scheduledDate: scheduledDate || null,
+    realtimeDate: realtimeTime ? realtimeDate || null : null,
+    actualDate: realtimeTime ? realtimeDate || null : scheduledDate || null
+  };
+}
+
+function explicitFlag(...values) {
+  if (values.some(v => v === true || v === "true")) return true;
+  if (values.some(v => v === false || v === "false")) return false;
+  return null;
 }
 
 function formatTime(value) {
@@ -138,7 +222,56 @@ function calculateDelay(scheduled, realtime) {
 // Haupt-Worker
 // ==================================================
 
+const PRODUCTION_HOST = "zug-verkehr-api.77versichert-drehung.workers.dev";
+
+async function previewAuthorized(request, env) {
+  const user = env.PREVIEW_AUTH_USER;
+  const password = env.PREVIEW_AUTH_PASSWORD;
+  if (typeof user !== "string" || !user || user.includes(":") ||
+      typeof password !== "string" || password.length < 24) return false;
+  const match = /^Basic ([A-Za-z0-9+/]+={0,2})$/i.exec(request.headers.get("Authorization") || "");
+  if (!match || match[1].length > 4096) return false;
+  try {
+    const supplied = Uint8Array.from(atob(match[1]), c => c.charCodeAt(0));
+    const expected = new TextEncoder().encode(user + ":" + password);
+    const key = await crypto.subtle.importKey("raw", crypto.getRandomValues(new Uint8Array(32)), {name:"HMAC",hash:"SHA-256"}, false, ["sign","verify"]);
+    const signature = await crypto.subtle.sign("HMAC", key, expected);
+    return await crypto.subtle.verify("HMAC", key, signature, supplied);
+  } catch {
+    return false;
+  }
+}
+
+function previewDenied(status) {
+  const headers = {"Cache-Control":"no-store", "Content-Type":"text/plain; charset=utf-8"};
+  if (status === 401) headers["WWW-Authenticate"] = 'Basic realm="Zug und Verkehr Preview", charset="UTF-8"';
+  return new Response("Preview access denied", {status, headers});
+}
+
 export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.hostname === PRODUCTION_HOST) return application.fetch(request, env);
+    if (url.protocol !== "https:") return previewDenied(403);
+    if (!await previewAuthorized(request, env)) return previewDenied(401);
+    if (request.method === "GET" && ["/app","/tests"].includes(url.pathname)) {
+      return new Response(url.pathname === "/tests" ? INTEGRATION_HTML : PREVIEW_HTML, {headers:{
+        "Content-Type":"text/html; charset=utf-8",
+        "Cache-Control":"no-store",
+        "X-Content-Type-Options":"nosniff",
+        "Referrer-Policy":"no-referrer",
+        "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+      }});
+    }
+    const response = await application.fetch(request, env);
+    const headers = new Headers(response.headers);
+    for (const name of ["Access-Control-Allow-Origin","Access-Control-Allow-Methods","Access-Control-Allow-Headers"]) headers.delete(name);
+    headers.set("Cache-Control", "no-store");
+    return new Response(response.body, {status:response.status, statusText:response.statusText, headers});
+  }
+};
+
+const application = {
   async fetch(request, env) {
     const url = new URL(request.url);
 
@@ -201,7 +334,7 @@ export default {
         originUrl.searchParams.set("limit", "1");
         originUrl.searchParams.set("language", "de-DE");
 
-        const originResponse = await fetch(originUrl);
+        const originResponse = await upstream(originUrl, "tomtom.geocode");
 
         if (!originResponse.ok) {
           return json({
@@ -252,7 +385,7 @@ export default {
         routeUrl.searchParams.set("computeTravelTimeFor", "all");
         routeUrl.searchParams.set("language", "de-DE");
 
-        const routeResponse = await fetch(routeUrl);
+        const routeResponse = await upstream(routeUrl, "tomtom.route");
 
         if (!routeResponse.ok) {
           return json({
@@ -317,11 +450,7 @@ export default {
           }
         });
       } catch (error) {
-        return json({
-          status: "TomTom-Routenabfrage fehlgeschlagen",
-          details: error.message,
-          version: VERSION
-        }, 502);
+        return upstreamError(error, "TomTom");
       }
     }
 
@@ -353,7 +482,7 @@ export default {
           rmvUrl.searchParams.set("input", input);
           rmvUrl.searchParams.set("format", "json");
 
-          const response = await fetch(rmvUrl);
+          const response = await upstream(rmvUrl, "rmv.location");
 
           if (!response.ok) {
             return json({
@@ -407,7 +536,7 @@ export default {
             url.searchParams.get("duration") || 180
           );
 
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+          if (!validDate(requestedDate)) {
             return json({
               error: "Ungültiges Datum",
               version: VERSION
@@ -443,7 +572,7 @@ export default {
           rmvUrl.searchParams.set("rtMode", "SERVER_DEFAULT");
           rmvUrl.searchParams.set("format", "json");
 
-          const response = await fetch(rmvUrl);
+          const response = await upstream(rmvUrl, "rmv.departureBoard");
 
           if (!response.ok) {
             return json({
@@ -454,6 +583,14 @@ export default {
           }
 
           const original = await response.json();
+          const result = repairObjectStrings(original);
+          const key = await tokenKey(env.RMV_ACCESS_ID);
+          if (Array.isArray(original.Departure)) {
+            await Promise.all(original.Departure.map(async (item,i)=>{
+              const token=await issueJourneyToken(item,key);
+              if(token) result.Departure[i].journeyToken=token;
+            }));
+          }
 
           return json({
             status: "RMV-Abfahrtsabfrage erfolgreich",
@@ -465,7 +602,7 @@ export default {
             durationMinutes: duration,
             realtimeMode: "SERVER_DEFAULT",
             version: VERSION,
-            result: repairObjectStrings(original)
+            result
           });
         }
 
@@ -478,7 +615,7 @@ export default {
           const time = url.searchParams.get("time");
           const line = url.searchParams.get("line");
 
-          if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          if (!validDate(date)) {
             return json({
               error: "Datum fehlt oder ist ungültig",
               version: VERSION
@@ -512,6 +649,14 @@ export default {
             ).toUpperCase().replace(/\s/g, "");
           }
 
+          let selected;
+          const token = url.searchParams.get("journeyToken");
+          if (token !== null) {
+            selected = await readJourneyToken(token,env.RMV_ACCESS_ID);
+            if (!selected || selected.date !== date || selected.time !== time+":00" || getDepartureLine(selected)!==line.toUpperCase().replace(/\s/g,"")) {
+              return json({error:"Ungültige oder abgelaufene Fahrtreferenz",code:"INVALID_JOURNEY_TOKEN",version:VERSION},400);
+            }
+          } else {
           const departureUrl =
             new URL(`${RMV_API_BASE}/departureBoard`);
 
@@ -524,7 +669,7 @@ export default {
           departureUrl.searchParams.set("rtMode", "SERVER_DEFAULT");
           departureUrl.searchParams.set("format", "json");
 
-          const departureResponse = await fetch(departureUrl);
+          const departureResponse = await upstream(departureUrl, "rmv.departureBoard");
 
           if (!departureResponse.ok) {
             return json({
@@ -544,6 +689,7 @@ export default {
           const matches = departures.filter(item =>
             getDepartureLine(item) === requestedLine &&
             item.time === requestedTime &&
+            item.date === date &&
             item.JourneyDetailRef?.ref
           );
 
@@ -583,7 +729,8 @@ export default {
             }, 409);
           }
 
-          const selected = matches[0];
+          selected = matches[0];
+          }
           const journeyRef = selected.JourneyDetailRef.ref;
 
           const journeyUrl =
@@ -594,7 +741,7 @@ export default {
           journeyUrl.searchParams.set("date", date);
           journeyUrl.searchParams.set("format", "json");
 
-          const journeyResponse = await fetch(journeyUrl);
+          const journeyResponse = await upstream(journeyUrl, "rmv.journeyDetail");
 
           if (!journeyResponse.ok) {
             return json({
@@ -635,6 +782,16 @@ export default {
           const hochheim = stops[hochheimIndex];
           const frankfurt = stops[frankfurtIndex];
 
+          // HAFAS boarding/alighting restrictions are distinct from cancellations.
+          const boardingAllowed = explicitFlag(hochheim.rtBoarding) ?? explicitFlag(hochheim.boarding);
+          const alightingAllowed = explicitFlag(frankfurt.rtAlighting) ?? explicitFlag(frankfurt.alighting);
+          const cancellation = {
+            journeyCancelled: explicitFlag(selected.cancelled, journeyData.cancelled),
+            departureCancelled: explicitFlag(hochheim.depCancelled, hochheim.cancelled),
+            arrivalCancelled: explicitFlag(frankfurt.arrCancelled, frankfurt.cancelled),
+            partCancelled: explicitFlag(selected.partCancelled, journeyData.partCancelled)
+          };
+
           const departureScheduled =
             hochheim.depTime || selected.time || null;
 
@@ -644,15 +801,11 @@ export default {
           const arrivalScheduled = frankfurt.arrTime || null;
           const arrivalRealtime = frankfurt.rtArrTime || null;
 
-          const departureDelay = calculateDelay(
-            departureScheduled,
-            departureRealtime
-          );
+          const depDates = eventDates(hochheim.depDate || selected.date, hochheim.rtDepTime ? hochheim.rtDepDate : selected.rtDate, departureRealtime);
+          const arrDates = eventDates(frankfurt.arrDate, frankfurt.rtArrDate, arrivalRealtime);
+          const departureDelay = datedMinutes(depDates.scheduledDate, departureScheduled, depDates.realtimeDate, departureRealtime);
 
-          const arrivalDelay = calculateDelay(
-            arrivalScheduled,
-            arrivalRealtime
-          );
+          const arrivalDelay = datedMinutes(arrDates.scheduledDate, arrivalScheduled, arrDates.realtimeDate, arrivalRealtime);
 
           const departureActual =
             departureRealtime || departureScheduled;
@@ -660,20 +813,16 @@ export default {
           const arrivalActual =
             arrivalRealtime || arrivalScheduled;
 
-          const scheduledDuration = differenceMinutes(
-            departureScheduled,
-            arrivalScheduled
-          );
+          const nonnegative = n => n !== null && n >= 0 ? n : null;
+          const scheduledDuration = nonnegative(datedMinutes(depDates.scheduledDate, departureScheduled, arrDates.scheduledDate, arrivalScheduled));
 
           const realtimeDuration =
             departureRealtime && arrivalRealtime
-              ? differenceMinutes(departureRealtime, arrivalRealtime)
+              ? nonnegative(datedMinutes(depDates.realtimeDate, departureRealtime, arrDates.realtimeDate, arrivalRealtime))
               : null;
 
           const actualDuration =
-            realtimeDuration !== null
-              ? realtimeDuration
-              : scheduledDuration;
+            nonnegative(datedMinutes(depDates.actualDate, departureActual, arrDates.actualDate, arrivalActual));
 
           const departurePlatformRealtime =
             hochheim.rtDepTrack || selected.rtTrack || null;
@@ -801,12 +950,17 @@ export default {
                 destinationStationId: frankfurt.extId || null
               },
 
-              direction: selected.direction || null,
+              direction: fixMojibake(selected.direction || null),
               journeyStatus: selected.JourneyStatus || null,
+              cancellation,
+              boardingAllowed,
+              alightingAllowed,
+              explicitlyUnavailable: Object.values(cancellation).slice(0,3).includes(true) || boardingAllowed === false || alightingAllowed === false,
               prognosisType: selected.prognosisType || null,
 
               departure: {
                 station: hochheim.name || "Hochheim (Main) Bf",
+                ...depDates,
                 scheduled: formatTime(departureScheduled),
                 realtime: formatTime(departureRealtime),
                 actual: formatTime(departureActual),
@@ -820,6 +974,7 @@ export default {
 
               arrival: {
                 station: arrivalStationName,
+                ...arrDates,
                 stationId: frankfurt.extId || null,
                 stationType: isDeepStation
                   ? "Frankfurt Hbf tief"
@@ -851,14 +1006,16 @@ export default {
         }
 
       } catch (error) {
-        return json({
-          status: "RMV-Verbindung fehlgeschlagen",
-          details: error.message,
-          version: VERSION
-        }, 502);
+        return upstreamError(error, "RMV");
       }
     }
 
     return json({ error: "Endpoint nicht gefunden", version: VERSION }, 404);
   }
 };
+
+// Preview-only snapshot of index.html at frontend commit 597660b.
+const PREVIEW_HTML = "\n<!DOCTYPE html>\n<html lang=\"de\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"theme-color\" content=\"#10243a\">\n<title>Georgs Pendel-Check</title>\n<style>\n:root {\n  --navy:#10243a; --blue:#1769aa; --blue-light:#eaf2f9;\n  --background:#f3f6f9; --surface:#fff; --text:#17283a;\n  --muted:#607184; --border:#dce4eb; --green:#23834a;\n  --green-bg:#edf8f0; --yellow-bg:#fff4dc;\n  --yellow-text:#805600; --red-bg:#fff0f0; --radius:18px;\n}\n* { box-sizing:border-box; }\nbody {\n  margin:0; padding:20px;\n  font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;\n  background:var(--background); color:var(--text); line-height:1.45;\n}\nmain {\n  width:100%; max-width:760px; margin:12px auto;\n  padding:clamp(18px,3vw,30px); background:var(--surface);\n  border:1px solid #e8edf2; border-radius:24px;\n  box-shadow:0 8px 30px rgba(16,36,58,.07);\n}\n.header { margin-bottom:22px; }\n.header h1 { margin:0; font-size:clamp(25px,4vw,32px); letter-spacing:-.6px; }\n.header p { margin:5px 0 0; color:var(--muted); font-size:14px; }\n.header .personal { margin-top:3px; color:var(--blue); font-size:17px; font-weight:700; }\n.route {\n  display:grid; grid-template-columns:1fr; gap:9px;\n  padding:17px 19px; background:var(--blue-light); border-radius:var(--radius);\n}\n.route-stop { display:flex; align-items:center; gap:12px; font-size:16px; font-weight:650; }\n.route-icon { width:27px; text-align:center; font-size:20px; flex-shrink:0; }\n.route-connector {\n  margin-left:8px; padding-left:19px; border-left:2px solid #b9cddd;\n  min-height:17px; color:var(--muted); font-size:12px;\n  display:flex; align-items:center;\n}\n.settings {\n  margin-top:17px; padding:18px; background:#f5f8fa;\n  border:1px solid #edf1f4; border-radius:var(--radius);\n}\n.settings label { display:block; margin-bottom:10px; font-size:16px; font-weight:700; }\n.time-wrap {\n  display:flex; align-items:center; justify-content:center;\n  min-height:62px; padding:5px 12px; background:white;\n  border:1px solid #cbd6df; border-radius:12px;\n}\ninput[type=\"time\"] {\n  width:100%; max-width:190px; padding:5px; border:0; outline:none;\n  background:transparent; color:var(--text); font-family:inherit;\n  font-size:28px; font-weight:650; text-align:center;\n}\n.days { margin-top:10px; color:var(--muted); font-size:13px; }\n.reserve {\n  display:flex; align-items:center; gap:8px; margin:15px 2px;\n  color:var(--muted); font-size:13px;\n}\nbutton {\n  width:100%; min-height:54px; padding:14px 18px; border:0;\n  border-radius:13px; background:var(--blue); color:white;\n  font-family:inherit; font-size:16px; font-weight:700; cursor:pointer;\n  transition:background .15s,transform .15s;\n}\nbutton:active { transform:scale(.99); }\nbutton:hover { background:#12588f; }\nbutton:disabled { opacity:.6; cursor:wait; }\n.results { margin-top:25px; }\n.results h2 { margin:0 0 12px; font-size:21px; letter-spacing:-.3px; }\n.result-meta { margin-bottom:16px; color:var(--muted); font-size:13px; line-height:1.65; }\n.result-count { margin:12px 0; color:var(--green); font-weight:750; }\n.card {\n  margin-top:12px; padding:17px; border:1px solid var(--border);\n  border-radius:var(--radius); background:#f5f8fa;\n}\n.card.best { border:2px solid var(--green); background:var(--green-bg); }\n.tag {\n  display:inline-block; margin-bottom:8px; padding:4px 9px;\n  border-radius:7px; background:#e1eee5; color:#23643a;\n  font-size:12px; font-weight:700;\n}\n.line { font-size:19px; font-weight:800; }\n.operator { color:var(--muted); font-size:13px; font-weight:600; }\n.times { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:15px 0; }\n.times > div:last-child { text-align:right; }\n.station { color:var(--muted); font-size:13px; }\n.time { margin:2px 0; font-size:25px; font-weight:800; font-variant-numeric:tabular-nums; }\n.platform { color:var(--muted); font-size:12px; }\n.detail { color:var(--muted); font-size:12px; line-height:1.6; }\n.good { color:#23643a; }\n.warn {\n  margin-top:11px; padding:12px; border-radius:11px;\n  background:var(--yellow-bg); color:var(--yellow-text);\n  font-size:13px; line-height:1.5;\n}\n.bad {\n  margin-top:12px; padding:13px; border-radius:11px;\n  background:var(--red-bg); color:#8a2525; font-size:14px;\n}\n.small { color:var(--muted); font-size:12px; line-height:1.6; }\n.section { margin-top:20px; }\n@media (min-width:650px) {\n  .route { grid-template-columns:1fr 1fr 1fr; align-items:center; gap:10px; }\n  .route-connector { display:none; }\n  .route-stop { font-size:14px; }\n}\n@media (max-width:480px) {\n  body { padding:10px; }\n  main { margin:4px auto; padding:17px; border-radius:19px; }\n  .route { padding:14px; }\n  .settings { padding:15px; }\n  .time { font-size:23px; }\n}\n</style>\n</head>\n<body>\n<main>\n  <header class=\"header\">\n    <h1>🚆 Zug & Verkehr</h1>\n    <p class=\"personal\">Georgs Pendel-Check</p>\n    <p>Dein persönlicher Weg von Mommenheim nach Frankfurt</p>\n  </header>\n\n  <section class=\"route\">\n    <div class=\"route-stop\"><span class=\"route-icon\">🏠</span><span>Mommenheim</span></div>\n    <div class=\"route-connector\">↓ Anfahrt zum Bahnhof</div>\n    <div class=\"route-stop\"><span class=\"route-icon\">🚉</span><span>Hochheim (Main)</span></div>\n    <div class=\"route-connector\">↓ Zugverbindung</div>\n    <div class=\"route-stop\"><span class=\"route-icon\">🏙️</span><span>Frankfurt Hbf</span></div>\n  </section>\n\n  <section class=\"settings\">\n    <label for=\"arrival\">Gewünschte Ankunft in Frankfurt</label>\n    <div class=\"time-wrap\">\n      <input type=\"time\" id=\"arrival\" value=\"08:30\">\n    </div>\n    <div class=\"days\">📅 Reisetage: Montag bis Freitag</div>\n  </section>\n\n  <div class=\"reserve\">\n    <span>⏱️</span>\n    <span>5 Minuten Gesamtpuffer in Hochheim (Parkplatz bis Bahnsteig inklusive Reserve)</span>\n  </div>\n\n  <button id=\"checkButton\" type=\"button\">Verbindung jetzt prüfen</button>\n\n  <section id=\"status\" class=\"results\">\n    <h2>🚉 Deine Zugverbindungen</h2>\n    <p class=\"small\">Bereit für deinen Pendel-Check.</p>\n  </section>\n</main>\n\n<script>\n(() => {\n\"use strict\";\n\nconst API_BASE = location.origin;\n// Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.\nconst APP_VERSION = \"0.8.5\";\nconst BACKEND_VERSION = \"0.7.4\";\nconst TOTAL_TIMEOUT_MS = 30000;\nconst HOCHHEIM_BUFFER_MINUTES = 5;\nconst SEARCH_WINDOW_MINUTES = 180;\nconst LINES = new Set([\"S1\",\"RE4\",\"RE14\"]);\nconst MAX_DETAIL_REQUESTS = 24;\n\nconst arrivalInput = document.getElementById(\"arrival\");\nconst statusBox = document.getElementById(\"status\");\nconst checkButton = document.getElementById(\"checkButton\");\n\nconst savedTime = localStorage.getItem(\"arrivalTime\");\nif (savedTime) arrivalInput.value = savedTime;\n\narrivalInput.addEventListener(\"change\", () => {\n  localStorage.setItem(\"arrivalTime\",arrivalInput.value);\n});\n\nfunction esc(value) {\n  return String(value ?? \"\").replace(/[&<>\"']/g,c => ({\n    \"&\":\"&amp;\",\"<\":\"&lt;\",\">\":\"&gt;\",'\"':\"&quot;\",\"'\":\"&#039;\"\n  })[c]);\n}\n\nfunction berlinParts(date) {\n  const parts = new Intl.DateTimeFormat(\"en-GB\",{\n    timeZone:\"Europe/Berlin\",\n    year:\"numeric\",month:\"2-digit\",day:\"2-digit\",\n    hour:\"2-digit\",minute:\"2-digit\",hourCycle:\"h23\"\n  }).formatToParts(date);\n  return Object.fromEntries(parts.map(p => [p.type,p.value]));\n}\n\nfunction berlinStamp(day,time) {\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(day || \"\") || !/^\\d{2}:\\d{2}$/.test(time || \"\")) return NaN;\n  const guess = Date.parse(day+\"T\"+time+\":00Z\");\n  const matches = [1,2].map(offset=>guess-offset*3600000).filter(ms=>{\n    if (!Number.isFinite(ms)) return false;\n    const p=dateAndTime(new Date(ms));\n    return p.date===day && p.time===time;\n  });\n  return matches.length===1 ? matches[0] : NaN;\n}\nfunction targetDateFor(timeValue) {\n  const now=Date.now();\n  const day=dateAndTime(new Date(now)).date;\n  const calendar=new Date(day+\"T12:00:00Z\");\n  for(let i=0;i<8;i++){\n    const weekday=calendar.getUTCDay();\n    const stamp=berlinStamp(calendar.toISOString().slice(0,10),timeValue);\n    if(weekday>=1 && weekday<=5 && stamp>now) return new Date(stamp);\n    calendar.setUTCDate(calendar.getUTCDate()+1);\n  }\n  throw new Error(\"Ungültige Ankunftszeit\");\n}\nfunction assessJourney(j,target,now,driveMinutes) {\n  if (!j?.routeValidation?.hochheimFound || !j.routeValidation.frankfurtFoundAfterHochheim ||\n      j.explicitlyUnavailable===true || j.boardingAllowed===false || j.alightingAllowed===false ||\n      j.cancellation?.journeyCancelled===true || j.cancellation?.departureCancelled===true ||\n      j.cancellation?.arrivalCancelled===true) return null;\n  const d=j.departure || {}, a=j.arrival || {};\n  const plan=berlinStamp(d.scheduledDate,d.scheduled);\n  const dep=berlinStamp(d.actualDate,d.actual);\n  const arr=berlinStamp(a.actualDate,a.actual);\n  if (![plan,dep,arr].every(Number.isFinite) || dep<=now || arr<dep || arr>target) return null;\n  const leave=Number.isFinite(driveMinutes) ? Math.min(plan,dep)-(driveMinutes+HOCHHEIM_BUFFER_MINUTES)*60000 : null;\n  if (leave!==null && leave<now) return null;\n  return {...j,_leave:leave,_dep:dep,_arr:arr};\n}\nfunction dateAndTime(date) {\n  const p = berlinParts(date);\n  return {\n    date:`${p.year}-${p.month}-${p.day}`,\n    time:`${p.hour}:${p.minute}`\n  };\n}\n\nfunction addMinutes(date,minutes) {\n  return new Date(date.getTime()+minutes*60000);\n}\n\nfunction delayText(value) {\n  if (value === null || value === undefined) return \"Keine Echtzeitprognose\";\n  if (value > 0) return `+${value} Min. Verspätung`;\n  if (value < 0) return `${value} Min.`;\n  return \"Pünktlich\";\n}\n\nfunction getLine(item) {\n  const raw = item.ProductAtStop?.name ||\n    item.ProductAtStop?.product?.name ||\n    item.product?.name ||\n    item.line?.name || \"\";\n  return String(raw).toUpperCase().replace(/\\s/g,\"\");\n}\n\nfunction germanDate(value){return /^\\d{4}-\\d{2}-\\d{2}$/.test(value||\"\")?value.split(\"-\").reverse().join(\".\"):\"–\";}\nfunction selectCandidates(departures,target,now,driveMinutes){\n const eligible=[];let missing=0;\n for(const item of departures){\n  if(!LINES.has(getLine(item))||item.cancelled===true||item.cancelled===\"true\")continue;\n  const plan=berlinStamp(item.date,String(item.time||\"\").slice(0,5));\n  const actual=item.rtTime?berlinStamp(item.rtDate,String(item.rtTime).slice(0,5)):plan;\n  if(!Number.isFinite(plan)||!Number.isFinite(actual)){missing++;continue;}\n  if(actual<=now||actual>target)continue;\n  if(Number.isFinite(driveMinutes)&&Math.min(plan,actual)-(driveMinutes+HOCHHEIM_BUFFER_MINUTES)*60000<now)continue;\n  if(typeof item.journeyToken!==\"string\"||!item.journeyToken){missing++;continue;}\n  eligible.push({item,actual});\n }\n eligible.sort((a,b)=>b.actual-a.actual);\n return {candidates:eligible.slice(0,MAX_DETAIL_REQUESTS).map(x=>x.item),missing,truncated:Math.max(0,eligible.length-MAX_DETAIL_REQUESTS)};\n}\nasync function getJson(path,params,deadline=Date.now()+TOTAL_TIMEOUT_MS) {\n  const url = new URL(API_BASE+path);\n  Object.entries(params).forEach(([k,v]) =>\n    url.searchParams.set(k,String(v))\n  );\n  const remaining=Math.min(15000,deadline-Date.now());\n  if(remaining<=0)throw new Error(\"Gesamtzeitlimit erreicht\");\n  const controller=new AbortController();\n  const timer=setTimeout(()=>controller.abort(),remaining);\n  try{\n   const response=await fetch(url.toString(),{signal:controller.signal,cache:\"no-store\"});\n   const data=await response.json();\n   if(!response.ok)throw new Error(data.code===\"UPSTREAM_TIMEOUT\"?\"Zeitlimit beim Datenanbieter\":data.code===\"INVALID_JOURNEY_TOKEN\"?\"Fahrtreferenz ungültig oder abgelaufen\":\"HTTP \"+response.status);\n   if(data.version!==BACKEND_VERSION)throw new Error(\"Backend-Version nicht kompatibel\");\n   return data;\n  }catch(error){\n   if(controller.signal.aborted)throw new Error(\"Zeitlimit der Abfrage erreicht\");\n   if(error.name===\"AbortError\"||error instanceof TypeError)throw new Error(\"Netzwerkabfrage unterbrochen\");\n   throw error;\n  }finally{clearTimeout(timer);}\n}\n\nfunction classifyDetail(result){\n  if(result?.status===\"success\" && result.journey?.routeValidation?.hochheimFound===true && result.journey.routeValidation.frankfurtFoundAfterHochheim===true) return result.journey;\n  if(result?.status===\"Fahrtverlauf erhalten, Zielhalt nicht eindeutig gefunden\" && result.hochheimFound===true && result.frankfurtFound===false && Number.isInteger(result.stopsFound) && result.stopsFound>0) return {_excluded:\"NO_FRANKFURT_STOP\"};\n  throw new Error(\"Fahrtdetails nicht bestätigt\");\n}\nfunction searchStats(journeys,selection,valid,unique){\n  const failed=journeys.filter(j=>j?._error).length;\n  const excluded=journeys.filter(j=>j?._excluded).length;\n  const assessed=journeys.length-failed-excluded;\n  return {checked:journeys.length,failed,excluded,assessed,unsuitable:assessed-valid.length,duplicates:valid.length-unique.length,confirmed:unique.length,missing:selection.missing,truncated:selection.truncated,incomplete:failed+selection.missing+selection.truncated>0};\n}\nasync function mapWithLimit(items,limit,mapper) {\n  const results = new Array(items.length);\n  let next = 0;\n  async function worker() {\n    while (true) {\n      const index = next++;\n      if (index >= items.length) return;\n      try {\n        results[index] = await mapper(items[index]);\n      } catch(error) {\n        results[index] = {_error:error.message};\n      }\n    }\n  }\n  await Promise.all(\n    Array.from({length:Math.min(limit,items.length)},worker)\n  );\n  return results;\n}\n\nfunction renderJourney(journey,isBest) {\n  const dep = journey.departure || {};\n  const arr = journey.arrival || {};\n  const disruptions = journey.disruptions || [];\n\n  const disruptionHtml = disruptions.map(d =>\n    `<div class=\"warn\">\n      <strong>${esc(d.headline || d.category || \"Hinweis\")}</strong><br>\n      ${esc((d.description || d.details) === d.headline ? \"\" : (d.description || d.details || \"\"))}\n    </div>`\n  ).join(\"\");\n\n  return `\n    <article class=\"card ${isBest ? \"best\" : \"\"}\">\n      ${isBest ? '<span class=\"tag\">Späteste passende Verbindung</span>' : \"\"}\n      <div class=\"line\">\n        ${esc(journey.displayNumber || journey.line || \"Zug\")}\n        <span class=\"operator\">· ${esc(journey.operator || \"\")}</span>\n      </div>\n      <div class=\"times\">\n        <div>\n          <div class=\"station\">Hochheim</div>\n          <div class=\"time\">${esc(dep.actual || dep.scheduled || \"–\")}</div><div class=\"detail\">${esc(germanDate(dep.actualDate))} · ${dep.realtimeAvailable ? \"Prognose\" : \"Fahrplan\"}</div>\n          <div class=\"platform\">Gleis ${esc(dep.platform || \"–\")}${dep.platformChanged ? \" · ⚠ Gleisänderung\" : \"\"}</div>\n        </div>\n        <div>\n          <div class=\"station\">Frankfurt Hbf</div>\n          <div class=\"time\">${esc(arr.actual || arr.scheduled || \"–\")}</div><div class=\"detail\">${esc(germanDate(arr.actualDate))} · ${arr.realtimeAvailable ? \"Prognose\" : \"Fahrplan\"}</div>\n          <div class=\"platform\">Gleis ${esc(arr.platform || \"–\")}${arr.platformChanged ? \" · ⚠ Gleisänderung\" : \"\"}</div>\n        </div>\n      </div>\n      <div class=\"detail\">\n        Fahrzeit ${esc(journey.durationMinutes ?? \"–\")} Min.\n        · Abfahrt: ${esc(delayText(dep.delayMinutes))}\n        · Ankunft: ${esc(delayText(arr.delayMinutes))}\n      </div>\n      ${journey.routeValidation?.frankfurtFoundAfterHochheim\n        ? '<div class=\"detail good\">✓ Fahrtverlauf über Hochheim nach Frankfurt bestätigt</div>'\n        : \"\"}\n      ${disruptionHtml}\n    </article>`;\n}\n\nasync function checkConnection() {\n  const requestedArrival = arrivalInput.value;\n\n  if (!requestedArrival) {\n    statusBox.innerHTML =\n      '<div class=\"bad\">Bitte zuerst eine Ankunftszeit auswählen.</div>';\n    return;\n  }\n\n  checkButton.disabled = true;\n  statusBox.innerHTML =\n    '<p>⏳ RMV-Abfahrten und TomTom-Fahrzeit werden geprüft …</p>';\n\n  try {\n    const deadline=Date.now()+TOTAL_TIMEOUT_MS;\n    const target = targetDateFor(requestedArrival);\n    const searchStart = addMinutes(target,-SEARCH_WINDOW_MINUTES);\n    const start = dateAndTime(searchStart);\n\n    const [board,routeData] = await Promise.all([\n      getJson(\"/rmv-departures\",{\n        date:start.date,\n        time:start.time,\n        duration:SEARCH_WINDOW_MINUTES\n      },deadline),\n      getJson(\"/tomtom-route\",{},deadline).catch(()=>null)\n    ]);\n\n    const route = routeData?.route || {};\n    const driveSeconds = Number(route.travelTimeSeconds);\n\n    const driveMinutes = Number.isFinite(driveSeconds) && driveSeconds > 0 ? Math.ceil(driveSeconds / 60) : null;\n    if(!Array.isArray(board.result?.Departure))throw new Error(\"Ungültige RMV-Abfahrtsdaten\");\n    const selection=selectCandidates(board.result.Departure,target.getTime(),Date.now(),driveMinutes);\n    const candidates=selection.candidates;\n\n    statusBox.innerHTML =\n      `<p>⏳ ${candidates.length} mögliche Zugfahrten werden geprüft …</p>`;\n\n    const journeys = await mapWithLimit(candidates,4,async item => {\n      const line = getLine(item);\n      const time = String(item.time).slice(0,5);\n      const journeyDate = item.date || start.date;\n\n      const result = await getJson(\"/rmv-journey\",{\n        date:journeyDate,\n        time,\n        line,\n        journeyToken:item.journeyToken\n      },deadline);\n\n      return classifyDetail(result);\n    });\n\n    const failed=journeys.filter(j=>j && j._error).length;\n    const incomplete=failed+selection.missing+selection.truncated>0;\n    const valid = journeys.filter(j=>j && !j._error && !j._excluded)\n      .map(j=>assessJourney(j,target.getTime(),Date.now(),driveMinutes))\n      .filter(Boolean).sort((a,b)=>b._dep-a._dep);\n\n    const unique = [];\n    const seen = new Set();\n\n    for (const j of valid) {\n      const key =\n        `${j.line}|${j.departure?.scheduledDate}|${j.departure?.scheduled}|${j.arrival?.scheduledDate}|${j.arrival?.scheduled}`;\n      if (!seen.has(key)) {\n        seen.add(key);\n        unique.push(j);\n      }\n    }\n\n    const stats=searchStats(journeys,selection,valid,unique);\n    let html = `\n      <h2>🚉 Deine Zugverbindungen</h2>\n      <div class=\"result-meta\">\n        Reisetag: ${esc(target.toLocaleDateString(\"de-DE\",{\n          timeZone:\"Europe/Berlin\",weekday:\"long\",day:\"2-digit\",month:\"2-digit\",year:\"numeric\"\n        }))}<br>\n        Wunsch-Ankunft: ${esc(requestedArrival)} Uhr<br>\n        Geprüft: S1, RE4 und RE14 · 5 Minuten Gesamtpuffer in Hochheim\n      </div>`;\n\n    html += `<div class=\"result-meta\">Suchstatistik: ${stats.checked} Detailprüfungen · ${stats.excluded} ohne Frankfurt-Halt · ${stats.unsuitable} sonstige fachliche Ausschlüsse · ${stats.duplicates} Duplikate · ${stats.confirmed} bestätigt · ${stats.failed} technische Fehler · ${stats.missing} fehlende Fahrtdaten · ${stats.truncated} nicht geprüft.</div>`;\n    if(incomplete) html += `<div class=\"warn\">Verbindungsprüfung unvollständig: ${failed} fehlgeschlagene Detailabfragen, ${selection.missing} fehlende Fahrtdaten, ${selection.truncated} nicht geprüfte Kandidaten. Keine Abfahrtsempfehlung.</div>`;\n    if (!unique.length) {\n      html += `\n        <div class=\"warn\">\n          ${incomplete ? \"Keine Verbindung konnte abschließend bestätigt werden. Bitte erneut prüfen.\" : \"Keine passende Verbindung im geprüften Zeitraum gefunden. Bitte prüfe eine andere Ankunftszeit.\"}\n        </div>`;\n    } else {\n      html += `\n        <div class=\"result-count\">\n          ${Math.min(5,unique.length)} von ${unique.length} bestätigten Verbindung(en) angezeigt.\n        </div>`;\n\n      unique.slice(0,5).forEach((j,i) => {\n        html += renderJourney(j,i===0 && driveMinutes!==null && !incomplete);\n      });\n\n      const best = unique[0];\n      const trainDeparture = best.departure?.actual || best.departure?.scheduled;\n\n      if (trainDeparture && best._leave!==null && !incomplete) {\n        const leaveHome = new Date(best._leave);\n        const trafficDelay = route.trafficDelaySeconds == null ? \"nicht verfügbar\" : Math.round(Number(route.trafficDelaySeconds)/60)+\" Minuten\";\n\n        const trafficNote = route.liveTrafficTravelTimeSeconds == null\n          ? \"TomTom lieferte keine separate Live-Verkehrszeit; verwendet wird die berechnete Routenfahrzeit.\"\n          : \"TomTom-Verkehrsdaten wurden bei der Routenberechnung berücksichtigt.\";\n\n        html += `\n          <section class=\"card best\">\n            <span class=\"tag\">🚗 Empfohlene Abfahrt von zu Hause</span>\n            <div class=\"time\">\n              ${esc(leaveHome.toLocaleString(\"de-DE\",{timeZone:\"Europe/Berlin\",day:\"2-digit\",month:\"2-digit\",hour:\"2-digit\",minute:\"2-digit\"}))} Uhr\n            </div>\n            <div class=\"detail\">\n              Für ${esc(best.displayNumber || best.line)} ab Hochheim um\n              ${esc(trainDeparture)} Uhr.<br>\n              Autofahrt: ca. ${driveMinutes} Minuten · Gesamtpuffer in Hochheim:\n              ${HOCHHEIM_BUFFER_MINUTES} Minuten.<br>\n              Strecke: ${(Number(route.distanceMeters || 0)/1000).toFixed(1).replace(\".\",\",\")} km\n              · TomTom-Verkehrsverzögerung: ${esc(trafficDelay)}.<br>\n              ${esc(trafficNote)}\n            </div>\n          </section>`;\n      }\n    }\n\n    if (driveMinutes===null) html += '<div class=\"warn\">Keine gültige Autofahrzeit. Zugliste ohne bestätigte Erreichbarkeit; keine Abfahrtsempfehlung.</div>';\n    html += `\n      <p class=\"small section\">\n        Version ${APP_VERSION} · Datenquelle: RMV · Abruf:\n        ${esc(new Date().toLocaleTimeString(\"de-DE\"))}<br>\n        TomTom-Routenfahrzeit: ${driveMinutes===null ? \"nicht verfügbar\" : driveMinutes+\" Minuten\"}.\n        Die Verkehrslage kann sich bis zur Abfahrt ändern.\n      </p>`;\n\n    statusBox.innerHTML = html;\n\n  } catch(error) {\n    statusBox.innerHTML = `\n      <div class=\"bad\">\n        ❌ Die Verbindungen konnten nicht geladen werden.<br>\n        ${esc(error.message)}\n      </div>`;\n  } finally {\n    checkButton.disabled = false;\n  }\n}\n\ncheckButton.addEventListener(\"click\",checkConnection);\n})();\n</script>\n</body>\n</html>\n";
+
+
+const INTEGRATION_HTML = "<!doctype html><html lang=\"de\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Integrationstests 0.7.4</title><style>body{font:17px system-ui;margin:24px auto;padding:0 16px;max-width:760px}button{font:inherit;padding:12px;margin:8px 0}textarea{width:100%;height:420px;box-sizing:border-box;font:13px monospace}p{line-height:1.5}</style><h1>Backend-Integrationstests</h1><p>Preview 0.7.4 / Testwerkzeug 1.0.0. Ein Durchlauf: Health, RMV-Board, ungueltiger Token, direkte Fahrt, TomTom. Keine automatischen Wiederholungen.</p><button id=\"run\">Tests starten</button><button id=\"copy\">Protokoll kopieren</button><p id=\"status\" role=\"status\">Bereit</p><textarea id=\"log\" readonly aria-label=\"Testprotokoll\"></textarea><script>\n\"use strict\";\nconst run=document.getElementById(\"run\"), log=document.getElementById(\"log\"), status=document.getElementById(\"status\");\ndocument.getElementById(\"copy\").onclick=async()=>{try{await navigator.clipboard.writeText(log.value);status.textContent=\"Kopiert\";}catch{log.focus();log.select();status.textContent=\"Bitte markierten Text manuell kopieren\";}};\nrun.onclick=async()=>{\n run.disabled=true;log.value=\"\";const rows=[];const start=performance.now();\n function record(id,state,ms,details){rows.push({id,state,ms,...details});log.value=JSON.stringify({tool:\"1.0.0\",startedAt,results:rows},null,2);}\n const startedAt=new Date().toISOString();\n async function request(path){const t=performance.now();const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),18000);try{const r=await fetch(path,{signal:controller.signal,cache:\"no-store\",credentials:\"same-origin\",redirect:\"error\"});const data=await r.json();return {http:r.status,data,ms:Math.round(performance.now()-t)};}catch(e){return {http:null,data:{},ms:Math.round(performance.now()-t),failure:controller.signal.aborted?\"CLIENT_TIMEOUT\":\"FETCH_OR_JSON_FAILURE\"};}finally{clearTimeout(timer);}}\n async function check(id,path,validate,details){const r=await request(path);let ok=false;try{ok=validate(r);}catch{}record(id,ok?\"PASS\":\"FAIL\",r.ms,{http:r.http,code:r.data.code||r.failure||null,version:r.data.version||null,...(ok&&details?details(r.data):{})});return ok?r.data:null;}\n try{\n const health=await check(\"B01\",\"/health\",r=>r.http===200&&r.data.version===\"0.7.4\"&&r.data.status===\"online\");\n if(!health){record(\"B02-B05\",\"SKIP\",0,{reason:\"Health/version\"});return;}\n const board=await check(\"B02\",\"/rmv-departures?duration=60\",r=>r.http===200&&r.data.version===\"0.7.4\"&&Array.isArray(r.data.result?.Departure),d=>({departures:d.result.Departure.length,tokens:d.result.Departure.filter(x=>typeof x.journeyToken===\"string\").length}));\n const candidate=board?.result.Departure.find(x=>x.ProductAtStop?.line===\"S1\"&&/R.{0,3}dermark/i.test(x.direction||\"\")&&typeof x.journeyToken===\"string\"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(x.date)&&/^\\d{2}:\\d{2}:00$/.test(x.time));\n const params=new URLSearchParams({date:candidate?.date||\"2026-12-25\",time:candidate?.time.slice(0,5)||\"11:17\",line:\"S1\",journeyToken:\"invalid\"});\n await check(\"B03\",\"/rmv-journey?\"+params,r=>r.http===400&&r.data.code===\"INVALID_JOURNEY_TOKEN\"&&r.data.version===\"0.7.4\");\n if(candidate){params.set(\"journeyToken\",candidate.journeyToken);await check(\"B04\",\"/rmv-journey?\"+params,r=>r.http===200&&r.data.version===\"0.7.4\"&&r.data.status===\"success\"&&r.data.journey?.routeValidation?.hochheimFound===true&&r.data.journey?.routeValidation?.frankfurtFoundAfterHochheim===true,d=>({line:d.journey.line,departure:d.journey.departure,arrival:d.journey.arrival,routeValidation:d.journey.routeValidation}));}else record(\"B04\",\"SKIP\",0,{reason:\"No matching S1 token\"});\n await check(\"B05\",\"/tomtom-route\",r=>r.http===200&&r.data.version===\"0.7.4\"&&Number.isFinite(r.data.route?.travelTimeSeconds)&&r.data.route.travelTimeSeconds>0,d=>({travelTimeSeconds:d.route.travelTimeSeconds}));\n }catch{record(\"runner\",\"FAIL\",0,{reason:\"Unexpected runner error\"});}finally{record(\"total\",\"INFO\",Math.round(performance.now()-start),{passed:rows.filter(x=>x.state===\"PASS\").length,failed:rows.filter(x=>x.state===\"FAIL\").length,skipped:rows.filter(x=>x.state===\"SKIP\").length});status.textContent=\"Durchlauf beendet. PASS/FAIL/SKIP siehe Protokoll.\";run.disabled=false;}\n};\n</script></html>";
