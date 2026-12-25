@@ -165,7 +165,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.9.0-rc.2";
+const APP_VERSION = "0.9.0";
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
 const HOCHHEIM_BUFFER_MINUTES = 5;
@@ -390,11 +390,6 @@ function trafficDelayLabel(seconds){
   if(!Number.isFinite(seconds)||seconds<0)return "Verzögerungsdauer unbekannt";
   return seconds===0?"0 Min. Verzögerung":seconds<60?"Unter 1 Min. Verzögerung":Math.ceil(seconds/60)+" Min. Verzögerung (aufgerundet)";
 }
-function simulatedTraffic(count){
-  if(count<5)return [];
-  const mid=Math.floor((count-1)/2);
-  return [{sectionType:"TRAFFIC",startPointIndex:0,endPointIndex:mid,magnitudeOfDelay:2,delayInSeconds:120},{sectionType:"TRAFFIC",startPointIndex:mid,endPointIndex:count-1,magnitudeOfDelay:3,delayInSeconds:300}];
-}
 function clearRouteMap(){
   mapGeneration++;
   if(activeMap){activeMap.remove();activeMap=null;}
@@ -437,7 +432,6 @@ function attachRouteMap(route){
     if(!panel.open)return;
     if(activeMap){activeMap.invalidateSize();return;}
     try{
-      if(window.location.hostname==="zug-verkehr-preview.pages.dev" && new URLSearchParams(window.location.search).get("mapfail")==="1")throw new Error("Simulierter Kartenausfall");
       const L=await loadLeaflet();
       if(generation!==mapGeneration||!panel.open||activeMap)return;
       activeMap=L.map("route-map",{scrollWheelZoom:false});
@@ -445,15 +439,13 @@ function attachRouteMap(route){
       tiles.on("tileerror",()=>{note.textContent="Basiskarte teilweise nicht verfügbar. Routendaten: TomTom.";});
       tiles.addTo(activeMap);
       const line=L.polyline(coords,{color:"#1769aa",weight:5}).addTo(activeMap);
-      const demo=window.location.hostname==="zug-verkehr-preview.pages.dev" && new URLSearchParams(window.location.search).get("maptest")==="1";
-      const sections=demo?simulatedTraffic(coords.length):route.trafficSections;
+      const sections=route.trafficSections;
       const segments=trafficSegments(sections,coords.length);
       for(const s of segments){
         const source=sections.find(x=>x && x.sectionType==="TRAFFIC" && x.startPointIndex===s.start && x.endPointIndex===s.end && x.magnitudeOfDelay===s.severity);
-        L.polyline(coords.slice(s.start,s.end+1),{color:(s.severity===4||s.severity===0)?"#8055a0":s.severity===3?"#b91c1c":"#d97706",weight:6}).addTo(activeMap).bindTooltip((demo?"SIMULATION: ":"")+trafficDelayLabel(source?.delayInSeconds),{sticky:true});
+        L.polyline(coords.slice(s.start,s.end+1),{color:(s.severity===4||s.severity===0)?"#8055a0":s.severity===3?"#b91c1c":"#d97706",weight:6}).addTo(activeMap).bindTooltip(trafficDelayLabel(source?.delayInSeconds),{sticky:true});
       }
-      document.getElementById("route-map-traffic").textContent=(demo?"SIMULATION – keine echten Verkehrsmeldungen. Fahrzeit und Abfahrt bleiben unverändert. ":"")+(segments.length?"Blau: Route · Orange: Verzögerung · Rot: schwere Verzögerung · Violett: unbekannter Schweregrad oder unbestimmte Verzögerung":"Blau: Route. Keine darstellbaren Verkehrsstörungen; keine Aussage über freie Fahrt.");
-      if(demo)note.textContent="SIMULATION – ausschließlich Kartentest, keine echten Staudaten.";
+      document.getElementById("route-map-traffic").textContent=(segments.length?"Blau: Route · Orange: Verzögerung · Rot: schwere Verzögerung · Violett: unbekannter Schweregrad oder unbestimmte Verzögerung":"Blau: Route. Keine darstellbaren Verkehrsstörungen; keine Aussage über freie Fahrt.");
       L.circleMarker(coords[0],{radius:8,color:"#1769aa",fillOpacity:1}).addTo(activeMap).bindTooltip("Start",{permanent:true,direction:"top"});
       L.circleMarker(coords[coords.length-1],{radius:8,color:"#23834a",fillOpacity:1}).addTo(activeMap).bindTooltip("Hochheim",{permanent:true,direction:"top"});
       const fit=()=>activeMap?.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16});
