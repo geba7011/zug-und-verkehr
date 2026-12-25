@@ -53,3 +53,6 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 
 ### 2026-12-25 – Frontend 0.9.0-dev.1
 - Branch release/frontend-0.9.0-map from production merge 993e7ff54e651ffbfde827525af9c51a27db9f38. Optional lazy Leaflet 1.9.4/OSM map using existing TomTom route.points, endpoint markers, bounds and error isolation. No backend changes. Historical fixture pinned to original blob instead of comparing evolving frontend. Geometry unit tests added. CDN CSS integrity, tile policy, account license, live geometry and iOS browser tests pending; no merge or deployment authorized. Traffic colors and exact parking coordinates deferred.
+
+### 2026-12-25 – Map preview and dev.2
+- dev.1 central CI success run 51807078275; Pages preview deployed commit ccd3ab8 at 19:31 CET, one static file. iPad screenshot confirms map, route, markers and attribution; user reports interaction/repeat test passes. dev.2 adds validated traffic overlays, route metrics, endpoint labels, reset and responsive height; three traffic tests added. Live traffic section mapping, browser failure tests, CSS integrity and license review pending. No production merge.
