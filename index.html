@@ -449,7 +449,7 @@ function attachRouteMap(route){
       }
       document.getElementById("route-map-traffic").textContent=(demo?"SIMULATION – keine echten Verkehrsmeldungen. Fahrzeit und Abfahrt bleiben unverändert. ":"")+(segments.length?"Blau: Route · Orange: Verzögerung · Rot: schwere Verzögerung · Violett: Schweregrad unbekannt":"Blau: Route. Keine darstellbaren Verkehrsstörungen; keine Aussage über freie Fahrt.");
       if(demo)note.textContent="SIMULATION – ausschließlich Kartentest, keine echten Staudaten.";
-      L.circleMarker(coords[0],{radius:8,color:"#1769aa",fillOpacity:1}).addTo(activeMap).bindTooltip("Start (Mommenheim, Standard)",{permanent:true,direction:"top"});
+      L.circleMarker(coords[0],{radius:8,color:"#1769aa",fillOpacity:1}).addTo(activeMap).bindTooltip("Start",{permanent:true,direction:"top"});
       L.circleMarker(coords[coords.length-1],{radius:8,color:"#23834a",fillOpacity:1}).addTo(activeMap).bindTooltip("Hochheim",{permanent:true,direction:"top"});
       const fit=()=>activeMap?.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16});
       fit(); reset.disabled=false; reset.onclick=fit;
