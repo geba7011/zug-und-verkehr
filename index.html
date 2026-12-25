@@ -161,7 +161,9 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.8.3";
+const APP_VERSION = "0.8.4";
+const BACKEND_VERSION = "0.7.4";
+const TOTAL_TIMEOUT_MS = 30000;
 const HOCHHEIM_BUFFER_MINUTES = 5;
 const SEARCH_WINDOW_MINUTES = 180;
 const LINES = new Set(["S1","RE4","RE14"]);
@@ -256,17 +258,42 @@ function getLine(item) {
   return String(raw).toUpperCase().replace(/\s/g,"");
 }
 
-async function getJson(path,params) {
+function germanDate(value){return /^\d{4}-\d{2}-\d{2}$/.test(value||"")?value.split("-").reverse().join("."):"–";}
+function selectCandidates(departures,target,now,driveMinutes){
+ const eligible=[];let missing=0;
+ for(const item of departures){
+  if(!LINES.has(getLine(item))||item.cancelled===true||item.cancelled==="true")continue;
+  const plan=berlinStamp(item.date,String(item.time||"").slice(0,5));
+  const actual=item.rtTime?berlinStamp(item.rtDate,String(item.rtTime).slice(0,5)):plan;
+  if(!Number.isFinite(plan)||!Number.isFinite(actual)){missing++;continue;}
+  if(actual<=now||actual>target)continue;
+  if(Number.isFinite(driveMinutes)&&Math.min(plan,actual)-(driveMinutes+HOCHHEIM_BUFFER_MINUTES)*60000<now)continue;
+  if(typeof item.journeyToken!=="string"||!item.journeyToken){missing++;continue;}
+  eligible.push({item,actual});
+ }
+ eligible.sort((a,b)=>b.actual-a.actual);
+ return {candidates:eligible.slice(0,MAX_DETAIL_REQUESTS).map(x=>x.item),missing,truncated:Math.max(0,eligible.length-MAX_DETAIL_REQUESTS)};
+}
+async function getJson(path,params,deadline=Date.now()+TOTAL_TIMEOUT_MS) {
   const url = new URL(API_BASE+path);
   Object.entries(params).forEach(([k,v]) =>
     url.searchParams.set(k,String(v))
   );
-  const response = await fetch(url.toString(), {signal:AbortSignal.timeout(15000)});
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.status || data.error || `HTTP ${response.status}`);
-  }
-  return data;
+  const remaining=Math.min(15000,deadline-Date.now());
+  if(remaining<=0)throw new Error("Gesamtzeitlimit erreicht");
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),remaining);
+  try{
+   const response=await fetch(url.toString(),{signal:controller.signal,cache:"no-store"});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.code==="UPSTREAM_TIMEOUT"?"Zeitlimit beim Datenanbieter":data.code==="INVALID_JOURNEY_TOKEN"?"Fahrtreferenz ungültig oder abgelaufen":"HTTP "+response.status);
+   if(data.version!==BACKEND_VERSION)throw new Error("Backend-Version nicht kompatibel");
+   return data;
+  }catch(error){
+   if(controller.signal.aborted)throw new Error("Zeitlimit der Abfrage erreicht");
+   if(error.name==="AbortError"||error instanceof TypeError)throw new Error("Netzwerkabfrage unterbrochen");
+   throw error;
+  }finally{clearTimeout(timer);}
 }
 
 async function mapWithLimit(items,limit,mapper) {
@@ -311,12 +338,12 @@ function renderJourney(journey,isBest) {
       <div class="times">
         <div>
           <div class="station">Hochheim</div>
-          <div class="time">${esc(dep.actual || dep.scheduled || "–")}</div><div class="detail">${esc(dep.actualDate || "")} · ${dep.realtimeAvailable ? "Prognose" : "Fahrplan"}</div>
+          <div class="time">${esc(dep.actual || dep.scheduled || "–")}</div><div class="detail">${esc(germanDate(dep.actualDate))} · ${dep.realtimeAvailable ? "Prognose" : "Fahrplan"}</div>
           <div class="platform">Gleis ${esc(dep.platform || "–")}${dep.platformChanged ? " · ⚠ Gleisänderung" : ""}</div>
         </div>
         <div>
           <div class="station">Frankfurt Hbf</div>
-          <div class="time">${esc(arr.actual || arr.scheduled || "–")}</div><div class="detail">${esc(arr.actualDate || "")} · ${arr.realtimeAvailable ? "Prognose" : "Fahrplan"}</div>
+          <div class="time">${esc(arr.actual || arr.scheduled || "–")}</div><div class="detail">${esc(germanDate(arr.actualDate))} · ${arr.realtimeAvailable ? "Prognose" : "Fahrplan"}</div>
           <div class="platform">Gleis ${esc(arr.platform || "–")}${arr.platformChanged ? " · ⚠ Gleisänderung" : ""}</div>
         </div>
       </div>
@@ -346,6 +373,7 @@ async function checkConnection() {
     '<p>⏳ RMV-Abfahrten und TomTom-Fahrzeit werden geprüft …</p>';
 
   try {
+    const deadline=Date.now()+TOTAL_TIMEOUT_MS;
     const target = targetDateFor(requestedArrival);
     const searchStart = addMinutes(target,-SEARCH_WINDOW_MINUTES);
     const start = dateAndTime(searchStart);
@@ -355,41 +383,17 @@ async function checkConnection() {
         date:start.date,
         time:start.time,
         duration:SEARCH_WINDOW_MINUTES
-      }),
-      getJson("/tomtom-route",{}).catch(()=>null)
+      },deadline),
+      getJson("/tomtom-route",{},deadline).catch(()=>null)
     ]);
 
     const route = routeData?.route || {};
     const driveSeconds = Number(route.travelTimeSeconds);
 
     const driveMinutes = Number.isFinite(driveSeconds) && driveSeconds > 0 ? Math.ceil(driveSeconds / 60) : null;
-    if (board.version !== "0.7.3") throw new Error("Frontend v0.8.3 benötigt Backend v0.7.3; Preview-Integration noch nicht eingerichtet.");
-    const departures = board.result?.Departure || [];
-
-    const candidates = departures
-      .filter(item => LINES.has(getLine(item)))
-      .filter(item => item.time && item.JourneyDetailRef?.ref)
-      .filter(item => {
-        const itemDate = item.date || start.date;
-        const itemTime = String(item.time).slice(0,5);
-        const itemStamp = berlinStamp(itemDate,itemTime);
-        return Number.isFinite(itemStamp) && itemStamp <= target.getTime() && item.cancelled !== true;
-      })
-      .slice(0,MAX_DETAIL_REQUESTS);
-
-    if (!candidates.length) {
-      statusBox.innerHTML = `
-        <h2>Keine passenden Abfahrten gefunden</h2>
-        <div class="warn">
-          Im geprüften Zeitraum wurden keine Abfahrten der Linien
-          S1, RE4 oder RE14 mit Fahrtdetail-Referenz geliefert.
-        </div>
-        <p class="small">
-          Reisetag: ${esc(target.toLocaleDateString("de-DE",{timeZone:"Europe/Berlin"}))}
-          · Suchbeginn: ${esc(start.time)} Uhr
-        </p>`;
-      return;
-    }
+    if(!Array.isArray(board.result?.Departure))throw new Error("Ungültige RMV-Abfahrtsdaten");
+    const selection=selectCandidates(board.result.Departure,target.getTime(),Date.now(),driveMinutes);
+    const candidates=selection.candidates;
 
     statusBox.innerHTML =
       `<p>⏳ ${candidates.length} mögliche Zugfahrten werden geprüft …</p>`;
@@ -402,14 +406,16 @@ async function checkConnection() {
       const result = await getJson("/rmv-journey",{
         date:journeyDate,
         time,
-        line
-      });
+        line,
+        journeyToken:item.journeyToken
+      },deadline);
 
-      return result.journey
-        ? {...result.journey,_boardTime:time}
-        : null;
+      if(!result.journey)throw new Error("Fahrtdetails nicht bestätigt");
+      return {...result.journey,_boardTime:time};
     });
 
+    const failed=journeys.filter(j=>j && j._error).length;
+    const incomplete=failed+selection.missing+selection.truncated>0;
     const valid = journeys.filter(j=>j && !j._error)
       .map(j=>assessJourney(j,target.getTime(),Date.now(),driveMinutes))
       .filter(Boolean).sort((a,b)=>b._dep-a._dep);
@@ -436,27 +442,26 @@ async function checkConnection() {
         Geprüft: S1, RE4 und RE14 · 5 Minuten Gesamtpuffer in Hochheim
       </div>`;
 
+    if(incomplete) html += `<div class="warn">Verbindungsprüfung unvollständig: ${failed} fehlgeschlagene Detailabfragen, ${selection.missing} fehlende Fahrtdaten, ${selection.truncated} nicht geprüfte Kandidaten. Keine Abfahrtsempfehlung.</div>`;
     if (!unique.length) {
       html += `
         <div class="warn">
-          Keine bestätigte Verbindung gefunden, die Frankfurt bis zur
-          gewünschten Ankunftszeit erreicht. Bitte prüfe eine andere
-          Ankunftszeit.
+          ${incomplete ? "Keine Verbindung konnte abschließend bestätigt werden. Bitte erneut prüfen." : "Keine passende Verbindung im geprüften Zeitraum gefunden. Bitte prüfe eine andere Ankunftszeit."}
         </div>`;
     } else {
       html += `
         <div class="result-count">
-          ${unique.length} passende Verbindung(en) gefunden.
+          ${Math.min(5,unique.length)} von ${unique.length} bestätigten Verbindung(en) angezeigt.
         </div>`;
 
       unique.slice(0,5).forEach((j,i) => {
-        html += renderJourney(j,i===0 && driveMinutes!==null);
+        html += renderJourney(j,i===0 && driveMinutes!==null && !incomplete);
       });
 
       const best = unique[0];
       const trainDeparture = best.departure?.actual || best.departure?.scheduled;
 
-      if (trainDeparture && best._leave!==null) {
+      if (trainDeparture && best._leave!==null && !incomplete) {
         const leaveHome = new Date(best._leave);
         const trafficDelay = route.trafficDelaySeconds == null ? "nicht verfügbar" : Math.round(Number(route.trafficDelaySeconds)/60)+" Minuten";
 
@@ -484,16 +489,6 @@ async function checkConnection() {
     }
 
     if (driveMinutes===null) html += '<div class="warn">Keine gültige Autofahrzeit. Zugliste ohne bestätigte Erreichbarkeit; keine Abfahrtsempfehlung.</div>';
-    const failed = journeys.filter(j => j && j._error).length;
-
-    if (failed) {
-      html += `
-        <div class="warn">
-          ${failed} Fahrtdetail-Abfrage(n) konnten nicht ausgewertet werden.
-          Das Ergebnis kann daher unvollständig sein.
-        </div>`;
-    }
-
     html += `
       <p class="small section">
         Version ${APP_VERSION} · Datenquelle: RMV · Abruf:
