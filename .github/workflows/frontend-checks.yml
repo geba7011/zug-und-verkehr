@@ -2,9 +2,9 @@ name: Frontend checks
 on:
   push:
     branches: ['release/**']
-    paths: ['index.html', 'tests/**', '.github/workflows/frontend-checks.yml']
+    paths: ['index.html', 'tests/**', 'scripts/**', 'worker/worker.js', '.github/workflows/frontend-checks.yml']
   pull_request:
-    paths: ['index.html', 'tests/**', '.github/workflows/frontend-checks.yml']
+    paths: ['index.html', 'tests/**', 'scripts/**', 'worker/worker.js', '.github/workflows/frontend-checks.yml']
 permissions:
   contents: read
 jobs:
@@ -15,4 +15,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node scripts/generate-preview.mjs --check
       - run: node --test tests/frontend.test.mjs
