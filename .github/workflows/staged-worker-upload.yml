@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22.16.0'
+          node-version: '22.22.0'
       - name: Verify tested source
         working-directory: release-source
         run: |
@@ -39,7 +39,7 @@ jobs:
       - name: Install locked Wrangler
         run: |
           test -f release-tools/package-lock.json
-          npm ci --prefix release-tools --no-audit --no-fund
+          npm ci --engine-strict --prefix release-tools --no-audit --no-fund
           mv release-tools "$RUNNER_TEMP/f30-wrangler"
           cp scripts/f30-guard.py "$RUNNER_TEMP/f30-guard.py"
       - name: Upload only
