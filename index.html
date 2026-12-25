@@ -116,6 +116,10 @@ button:disabled { opacity:.6; cursor:wait; }
   .settings { padding:15px; }
   .time { font-size:23px; }
 }
+#route-map { height:clamp(280px,48vh,480px); max-height:60vh; margin-top:12px; border-radius:12px; }
+.map-panel summary { cursor:pointer; font-weight:700; }
+.map-panel button { width:auto; min-height:44px; margin-top:8px; }
+.leaflet-container { z-index:0; }
 </style>
 </head>
 <body>
@@ -161,7 +165,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.8.5";
+const APP_VERSION = "0.9.0";
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
 const HOCHHEIM_BUFFER_MINUTES = 5;
@@ -370,7 +374,87 @@ function renderJourney(journey,isBest) {
     </article>`;
 }
 
+let activeMap=null;
+let mapGeneration=0;
+let leafletPromise=null;
+function routeCoordinates(points) {
+  if(!Array.isArray(points)||points.length<2||points.length>100000)return null;
+  if(!points.every(p=>p && Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180))return null;
+  return points.map(p=>[p.lat,p.lon]);
+}
+function trafficSegments(sections,count){
+  if(!Array.isArray(sections))return [];
+  return sections.filter(s=>s && s.sectionType==="TRAFFIC" && Number.isInteger(s.startPointIndex) && Number.isInteger(s.endPointIndex) && s.startPointIndex>=0 && s.endPointIndex<count && s.endPointIndex>s.startPointIndex && [0,1,2,3,4].includes(s.magnitudeOfDelay)).map(s=>({start:s.startPointIndex,end:s.endPointIndex,severity:s.magnitudeOfDelay}));
+}
+function trafficDelayLabel(seconds){
+  if(!Number.isFinite(seconds)||seconds<0)return "Verzögerungsdauer unbekannt";
+  return seconds===0?"0 Min. Verzögerung":seconds<60?"Unter 1 Min. Verzögerung":Math.ceil(seconds/60)+" Min. Verzögerung (aufgerundet)";
+}
+function clearRouteMap(){
+  mapGeneration++;
+  if(activeMap){activeMap.remove();activeMap=null;}
+}
+function loadLeaflet(){
+  if(!leafletPromise)leafletPromise=new Promise((resolve,reject)=>{
+    const css=document.createElement("link");
+    css.rel="stylesheet";css.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+    css.integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=";
+    css.crossOrigin="anonymous";
+    const script=document.createElement("script");
+    script.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    script.integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
+    script.crossOrigin="anonymous";
+    let cssReady=false,jsReady=false;
+    const fail=()=>{clearTimeout(timer);css.remove();script.remove();reject(new Error("Kartenbibliothek oder Stylesheet nicht verfügbar"));};
+    const ready=()=>{if(cssReady&&jsReady){clearTimeout(timer);window.L?resolve(window.L):fail();}};
+    const timer=setTimeout(fail,10000);
+    css.onload=()=>{cssReady=true;ready();};
+    script.onload=()=>{jsReady=true;ready();};
+    css.onerror=script.onerror=fail;
+    document.head.append(css,script);
+  });
+  return leafletPromise;
+}
+function attachRouteMap(route){
+  const panel=document.getElementById("route-map-panel");
+  if(!panel)return;
+  const coords=routeCoordinates(route.points);
+  const note=document.getElementById("route-map-note");
+  const generation=mapGeneration;
+  const summary=document.getElementById("route-map-summary");
+  const parts=[];
+  if(Number.isFinite(route.distanceMeters)&&route.distanceMeters>=0)parts.push((route.distanceMeters/1000).toLocaleString("de-DE",{maximumFractionDigits:1})+" km");
+  if(Number.isFinite(route.travelTimeSeconds)&&route.travelTimeSeconds>=0)parts.push(Math.ceil(route.travelTimeSeconds/60)+" Min.");
+  summary.textContent=parts.join(" · ");
+  const reset=document.getElementById("route-map-reset");
+  if(!coords){note.textContent="Keine gültige Routengeometrie verfügbar.";return;}
+  panel.addEventListener("toggle",async()=>{
+    if(!panel.open)return;
+    if(activeMap){activeMap.invalidateSize();return;}
+    try{
+      const L=await loadLeaflet();
+      if(generation!==mapGeneration||!panel.open||activeMap)return;
+      activeMap=L.map("route-map",{scrollWheelZoom:false});
+      const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
+      tiles.on("tileerror",()=>{note.textContent="Basiskarte teilweise nicht verfügbar. Routendaten: TomTom.";});
+      tiles.addTo(activeMap);
+      const line=L.polyline(coords,{color:"#1769aa",weight:5}).addTo(activeMap);
+      const sections=route.trafficSections;
+      const segments=trafficSegments(sections,coords.length);
+      for(const s of segments){
+        const source=sections.find(x=>x && x.sectionType==="TRAFFIC" && x.startPointIndex===s.start && x.endPointIndex===s.end && x.magnitudeOfDelay===s.severity);
+        L.polyline(coords.slice(s.start,s.end+1),{color:(s.severity===4||s.severity===0)?"#8055a0":s.severity===3?"#b91c1c":"#d97706",weight:6}).addTo(activeMap).bindTooltip(trafficDelayLabel(source?.delayInSeconds),{sticky:true});
+      }
+      document.getElementById("route-map-traffic").textContent=(segments.length?"Blau: Route · Orange: Verzögerung · Rot: schwere Verzögerung · Violett: unbekannter Schweregrad oder unbestimmte Verzögerung":"Blau: Route. Keine darstellbaren Verkehrsstörungen; keine Aussage über freie Fahrt.");
+      L.circleMarker(coords[0],{radius:8,color:"#1769aa",fillOpacity:1}).addTo(activeMap).bindTooltip("Start",{permanent:true,direction:"top"});
+      L.circleMarker(coords[coords.length-1],{radius:8,color:"#23834a",fillOpacity:1}).addTo(activeMap).bindTooltip("Hochheim",{permanent:true,direction:"top"});
+      const fit=()=>activeMap?.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16});
+      fit(); reset.disabled=false; reset.onclick=fit;
+    }catch(error){if(generation===mapGeneration){if(activeMap){activeMap.remove();activeMap=null;}note.textContent="Karte nicht verfügbar. Die bereits berechneten Verbindungsergebnisse bleiben unverändert.";}}
+  });
+}
 async function checkConnection() {
+  clearRouteMap();
   const requestedArrival = arrivalInput.value;
 
   if (!requestedArrival) {
@@ -497,6 +581,7 @@ async function checkConnection() {
               ${esc(trafficNote)}
             </div>
           </section>`;
+        html += `<details class="card map-panel" id="route-map-panel"><summary>Autoroute auf der Karte anzeigen</summary><p class="small" id="route-map-note">Routendaten: TomTom. Beim Öffnen werden externe Kartendienste geladen.</p><p id="route-map-summary"></p><div id="route-map" aria-label="Autoroute nach Hochheim"></div><p class="small" id="route-map-traffic"></p><button type="button" id="route-map-reset" disabled>Kartenausschnitt zurücksetzen</button></details>`;
       }
     }
 
@@ -510,6 +595,7 @@ async function checkConnection() {
       </p>`;
 
     statusBox.innerHTML = html;
+    try { attachRouteMap(route); } catch (_) { /* Karte ist optional. */ }
 
   } catch(error) {
     statusBox.innerHTML = `
