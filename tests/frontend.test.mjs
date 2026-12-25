@@ -6,7 +6,7 @@ const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
 const context=vm.createContext({document:{getElementById:()=>node},localStorage:{getItem:()=>null},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats};})();"),context);
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -50,3 +50,8 @@ test("F28 exclusions do not block recommendation",()=>{const j=journey();const r
 test("F28 technical failure still blocks recommendation",()=>assert.equal(stats([{_error:"timeout"}],{missing:0,truncated:0},[],[]).incomplete,true));
 test("F28 missing and truncated still block recommendation",()=>{for(const selection of [{missing:1,truncated:0},{missing:0,truncated:1}])assert.equal(stats([],selection,[],[]).incomplete,true);});
 test("F28 statistics reconcile duplicates and unsuitable journeys",()=>{const j=journey();const r=stats([j,j,j,classify(noFrankfurt),{_error:"timeout"}],{missing:0,truncated:0},[j,j],[j]);assert.equal(r.checked,r.excluded+r.unsuitable+r.duplicates+r.confirmed+r.failed);});
+
+const coords=context.logic.routeCoordinates;
+test("route geometry preserves order",()=>assert.equal(JSON.stringify(coords([{lat:49.9,lon:8.2},{lat:50,lon:8.3}])),JSON.stringify([[49.9,8.2],[50,8.3]])));
+test("missing or short geometry rejected",()=>{assert.equal(coords(null),null);assert.equal(coords([{lat:49,lon:8}]),null);});
+test("invalid geometry rejected without joining gaps",()=>{assert.equal(coords([{lat:49,lon:8},{lat:91,lon:8}]),null);assert.equal(coords([{lat:49,lon:8},{lat:50,lon:"8"}]),null);});
