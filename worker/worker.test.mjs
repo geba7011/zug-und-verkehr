@@ -7,7 +7,7 @@ const call = (path, env = {}) => worker.fetch(new Request('https://zug-verkehr-a
 test('health and retired DB routes', async () => {
   const r = await call('/health');
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).version, '0.7.3');
+  assert.equal((await r.json()).version, '0.7.4');
   for (const p of ['/departures','/arrivals','/connections','/diagnostics']) assert.equal((await call(p)).status,404);
 });
 test('missing credentials', async () => {
@@ -155,7 +155,7 @@ test('preview authentication fails closed before any upstream call', async () =>
     assert.equal(calls,0);
     const ok=await worker.fetch(req('/health',auth),env);
     assert.equal(ok.status,200);
-    assert.equal((await ok.json()).version,'0.7.3');
+    assert.equal((await ok.json()).version,'0.7.4');
     assert.equal(ok.headers.get('Cache-Control'),'no-store');
     assert.equal(ok.headers.get('Access-Control-Allow-Origin'),null);
     assert.equal((await worker.fetch(req('/rmv-test',auth),env)).status,200);
@@ -181,4 +181,46 @@ test('preview app is authenticated, same origin and matches frontend snapshot', 
   assert.match(response.headers.get('Content-Security-Policy'),/connect-src 'self'/);
   const expected=(await readFile(new URL('../index.html',import.meta.url),'utf8')).replace('const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";','const API_BASE = location.origin;');
   assert.equal(await response.text(),expected);
+});
+
+test('signed journey reference avoids redundant board and rejects tampering', async()=>{
+ const original=globalThis.fetch;
+ const env={RMV_ACCESS_ID:'dummy'};
+ let calls=[];
+ try{
+ globalThis.fetch=async(url,options)=>{
+ calls.push(url.pathname);
+ assert.ok(options.signal);
+ if(url.pathname.endsWith('/departureBoard')) return Response.json({Departure:[{ProductAtStop:{name:'S1'},date:'2026-12-25',time:'08:00:00',JourneyDetailRef:{ref:'fixture'},cancelled:true}]});
+ assert.equal(url.searchParams.get('id'),'fixture');
+ return Response.json({Stops:{Stop:[{extId:'3006998',depDate:'2026-12-25',depTime:'08:00:00'},{extId:'3007010',arrDate:'2026-12-25',arrTime:'08:31:00'}]}});
+ };
+ const board=await (await call('/rmv-departures?date=2026-12-25&time=08:00',env)).json();
+ const token=board.result.Departure[0].journeyToken;
+ assert.ok(token);
+ const path='/rmv-journey?date=2026-12-25&time=08:00&line=S1&journeyToken=';
+ const response=await call(path+token,env);
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).journey.explicitlyUnavailable,true);
+ assert.equal(calls.length,2);
+ for(const p of [path+'x'+token,path.replace('line=S1','line=RE4')+token,path.replace('08:00','08:01')+token]){
+ assert.equal((await call(p,env)).status,400);
+ }
+ assert.equal((await call(path+token,{RMV_ACCESS_ID:'different'})).status,400);
+ const now=Date.now;
+ try{Date.now=()=>now()+601000;assert.equal((await call(path+token,env)).status,400);}finally{Date.now=now;}
+ assert.equal(calls.length,2);
+ }finally{globalThis.fetch=original;}
+});
+test('upstream failures are sanitized and timeout has distinct status',async()=>{
+ const original=globalThis.fetch;
+ try{
+ for(const [name,status,code] of [['TimeoutError',504,'UPSTREAM_TIMEOUT'],['Error',502,'UPSTREAM_FAILURE']]){
+ globalThis.fetch=async()=>{const e=new Error('secret must not leak');e.name=name;throw e;};
+ for(const [path,env,stage] of [['/rmv-departures',{RMV_ACCESS_ID:'dummy'},'rmv.departureBoard'],['/tomtom-route',{TOMTOM_API_KEY:'dummy'},'tomtom.geocode']]){
+ const r=await call(path,env);assert.equal(r.status,status);
+ const data=await r.json();assert.equal(data.code,code);assert.equal(data.stage,stage);assert.ok(!JSON.stringify(data).includes('secret must not leak'));
+ }
+ }
+ }finally{globalThis.fetch=original;}
 });
