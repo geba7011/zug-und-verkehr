@@ -18,12 +18,14 @@ const fs = require("node:fs");
  let data;
  if(u.pathname==="/rmv-departures"){const selected=p.get("station")==="3007010"&&p.get("time")==="20:10"?[rows[0]]:p.get("station")==="3007010"&&p.get("time")==="20:40"?[rows[1]]:[];data={rawCount:selected.length,limitReached:false,result:{Departure:selected}};}
  else if(u.pathname==="/rmv-journey"){const i=Number(p.get("journeyToken").slice(-1)),event=time=>({actual:time,scheduled:time,actualDate:day,scheduledDate:day,platform:"1",delayMinutes:0});data={status:"success",journey:{line:"S1",routeValidation:{hochheimFoundAfterFrankfurt:true},departure:event(i?"20:50":"20:20"),arrival:event(i?"21:20":"20:50")}};}
- else if(u.pathname==="/tomtom-route"){const start=p.get("departAt"),ms=Date.parse(start),seconds=start.includes("20:25")?1199:1201;data={direction:"return",routingMode:"departAt",requestedDeparture:start,route:{departureTime:start,arrivalTime:new Date(ms+seconds*1000).toISOString(),travelTimeSeconds:seconds,distanceMeters:22100,points:[{latitude:50.01,longitude:8.35},{latitude:49.88,longitude:8.26}]}};}
+ else if(u.pathname==="/tomtom-route"){const start=p.get("departAt"),ms=Date.parse(start),seconds=start.includes("20:25")?1199:1201;data={direction:"return",routingMode:"departAt",requestedDeparture:start,route:{departureTime:start,arrivalTime:new Date(ms+seconds*1000).toISOString(),travelTimeSeconds:seconds,distanceMeters:22100,points:[{lat:50.01,lon:8.35},{lat:49.88,lon:8.26}]}};}
  else throw Error("Unexpected request "+u.pathname);
  return route.fulfill({contentType:"application/json",headers:{"access-control-allow-origin":"*"},body:JSON.stringify({...data,version,backendRelease:release})});
  });
  await page.goto("https://test.invalid/");
  await page.locator("#returnTab").click();
+ await page.locator("#accessBuffer").fill("10");
+ await page.locator("#returnBuffer").fill("5");
  await page.locator("#returnCheck").click();
  const buttons=page.locator("[data-return-index]");
  await buttons.nth(1).waitFor();
