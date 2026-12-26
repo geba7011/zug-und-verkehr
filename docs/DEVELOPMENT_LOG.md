@@ -108,3 +108,7 @@ User GO: R01–R13 as agreed, direction toggle, now-home and planned return, ear
 
 ### F47 — dev.3
 Live dev.2 T04 failed both board calls; compact summary on 28 Dec 21:00 returned 102 raw, 2 S1, cap true. Exact full-call failure unknown. Added compact signed relevant-only return boards, raw cap metadata, 30-minute windows per station with bounded recursive splitting down to 7/8 minutes, station-specific errors and regression tests. Provider-side product mask not verified or enabled. Existing outbound unchanged except compatible release label. CI and live acceptance pending; no merge or upload.
+
+
+### F48 — dev.4
+Dev.3 preview 503b4894: T03 success 20:12 S1, home 21:06; six boards 517 raw/14 relevant/7 duplicates. T04 planned 28 Dec 21:12 home 22:06; T05 15 min transition car 21:55 home 22:16; T06 alternative 20:42 home 21:35. T07 map direction correct but 21 min vs card 20 min; both used ceil, root cause not established. Dev.4 shared route presentation, reset map metadata, guard stale tile callbacks, highlight selected alternative, Hochheim marker, future countdown and access cutoff also for planned trips. Unit tests added; actual DOM switching and live regression still pending. No production activation.
