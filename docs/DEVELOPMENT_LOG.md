@@ -117,3 +117,12 @@ Dev.3 preview 503b4894: T03 success 20:12 S1, home 21:06; six boards 517 raw/14 
 ## F49 – Browser regression / F50 – Release compatibility (2026-12-26)
 - F49 PASS: commit 25fd07f1588e58c5a6213e4ba62cc2d9190b8f4d, Chromium job 160826712973; central-ci and Pages PASS. Controlled 21/20/21 minute selection, home arrival, map summary, aria-pressed and no additional API requests. Earlier failures were runner compatibility and collapsed alternatives in the test. No live Safari/tile rendering evidence; observed one-minute discrepancy not reproduced.
 - F50 OPEN: main frontend 0.9.3 applyForecast requires backendRelease 0.7.6; dev.4 accepts 0.7.6 and 0.7.7-dev.4. Wire version remains 0.7.4. Backend-first activation breaks old clients' forecast validation. Proposed explicit opt-in release negotiation for outbound forecasts, preserving legacy metadata for old clients; verify contract and regression before release. No production activation or merge authorized by this preparation step.
+
+
+## F53 – 0.9.4.1 (26.12.2026)
+- Frontend-only return card: prominent line, times, platforms, train duration, transfer and home arrival; compact alternatives and midnight dates.
+- Backend 0.7.7 / wire 0.7.4 unchanged; embedded Worker preview remains 0.9.4 intentionally.
+- PR #26: central CI 19 backend + 80 frontend tests passed; Chromium selection/map summary and 320/375/430/768 px checks passed; Pages preview deployed.
+- Live preview first attempt timed out on all six boards; production succeeded one minute later. API base and request logic identical. Retry succeeded at 23:52 CET; root cause unconfirmed.
+- User accepted iPhone screenshot: S1 17:12 Frankfurt Hbf tief platform 103, Hochheim 17:40 platform 1, car 17:45, home 18:09, total 57 min. Native iPad and live alternative switching not independently checked in this release.
+- User authorized frontend publication; no Worker activation. Final production verification pending.
