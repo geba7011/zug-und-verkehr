@@ -6,7 +6,7 @@ const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
 const context=vm.createContext({document:{getElementById:()=>node},localStorage:{getItem:()=>null},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel};})();"),context);
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -62,3 +62,6 @@ test("traffic ignores missing and invalid sections",()=>{assert.equal(traffic(nu
 test("traffic ignores nontraffic but preserves unknown severity",()=>assert.equal(traffic([{sectionType:"TOLL",startPointIndex:0,endPointIndex:2,magnitudeOfDelay:2},{sectionType:"TRAFFIC",startPointIndex:0,endPointIndex:2,magnitudeOfDelay:0}],3).length,1));
 
 test("delay labels distinguish unknown and short delays",()=>{const f=context.logic.trafficDelayLabel;assert.equal(f(undefined),"Verzögerungsdauer unbekannt");assert.equal(f(30),"Unter 1 Min. Verzögerung");assert.equal(f(120),"2 Min. Verzögerung (aufgerundet)");});
+
+test('alternative departure uses its own leave time',()=>{const j=journey();j.departure=event('07:47');j.arrival=event('08:18');const a=run(j,'07:00');assert.equal(a._leave,stamp('07:21'));assert.match(context.logic.renderDeparture(a,{},21,stamp('07:00')),/07:21/);});
+test('expired or missing leave time cannot produce recommendation',()=>{assert.equal(context.logic.selectableJourney({_leave:null},0),false);assert.match(context.logic.renderDeparture(run(),{},21,stamp('07:36')),/nicht mehr erreichbar/);});
