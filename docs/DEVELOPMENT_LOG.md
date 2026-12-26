@@ -112,3 +112,8 @@ Live dev.2 T04 failed both board calls; compact summary on 28 Dec 21:00 returned
 
 ### F48 — dev.4
 Dev.3 preview 503b4894: T03 success 20:12 S1, home 21:06; six boards 517 raw/14 relevant/7 duplicates. T04 planned 28 Dec 21:12 home 22:06; T05 15 min transition car 21:55 home 22:16; T06 alternative 20:42 home 21:35. T07 map direction correct but 21 min vs card 20 min; both used ceil, root cause not established. Dev.4 shared route presentation, reset map metadata, guard stale tile callbacks, highlight selected alternative, Hochheim marker, future countdown and access cutoff also for planned trips. Unit tests added; actual DOM switching and live regression still pending. No production activation.
+
+
+## F49 – Browser regression / F50 – Release compatibility (2026-12-26)
+- F49 PASS: commit 25fd07f1588e58c5a6213e4ba62cc2d9190b8f4d, Chromium job 160826712973; central-ci and Pages PASS. Controlled 21/20/21 minute selection, home arrival, map summary, aria-pressed and no additional API requests. Earlier failures were runner compatibility and collapsed alternatives in the test. No live Safari/tile rendering evidence; observed one-minute discrepancy not reproduced.
+- F50 OPEN: main frontend 0.9.3 applyForecast requires backendRelease 0.7.6; dev.4 accepts 0.7.6 and 0.7.7-dev.4. Wire version remains 0.7.4. Backend-first activation breaks old clients' forecast validation. Proposed explicit opt-in release negotiation for outbound forecasts, preserving legacy metadata for old clients; verify contract and regression before release. No production activation or merge authorized by this preparation step.
