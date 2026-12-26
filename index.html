@@ -391,16 +391,16 @@ function selectableJourney(j,now){
   return Number.isFinite(j?._leave) && j._leave>=now;
 }
 function countdownState(leave,now,checked){
- if(leave<now)return {state:"expired",label:"Abfahrtszeit überschritten – bitte erneut prüfen."};
+ if(leave<=now)return {state:"expired",label:"Abfahrtszeit überschritten – bitte erneut prüfen."};
  if(dateAndTime(new Date(leave)).date!==dateAndTime(new Date(now)).date)return {state:"future",label:"Countdown am Reisetag verfügbar."};
  const minutes=Math.floor((leave-now)/60000);
- const state=minutes<5?"urgent":minutes<=15?"soon":"normal";
+ const state=leave-now<=300000?"urgent":leave-now<=900000?"soon":"normal";
  return {state,label:(minutes===0?"Jetzt losfahren": "Noch "+minutes+" Min. bis zur Abfahrt")+(now-checked>300000?" · Prognose älter als 5 Min., bitte aktualisieren.":"")};
 }
 function startCountdown(leave,checked){
  stopCountdown();
  const tick=()=>{const el=document.getElementById("cockpit-countdown");if(!el){stopCountdown();return;}const c=countdownState(leave,Date.now(),checked);el.dataset.state=c.state;el.textContent=c.label;if(c.state==="expired"){const t=document.getElementById("cockpit-time");if(t)t.textContent="Erneut prüfen";stopCountdown();}};
- tick();if(leave>=Date.now())countdownTimer=setInterval(tick,1000);
+ tick();if(leave>Date.now())countdownTimer=setInterval(tick,1000);
 }
 function renderDeparture(best,route,driveMinutes,now=Date.now(),buffer=HOCHHEIM_BUFFER_MINUTES,target=best._arr,checked=now){
   if(!selectableJourney(best,now))return '<div class="warn">Abfahrt nicht mehr erreichbar. Bitte Verbindungen erneut prüfen.</div>';
@@ -654,7 +654,7 @@ async function checkConnection() {
     const bestIndex=forecastChoice(unique,incomplete,Date.now());
     const checked=Date.now();
     let html = `
-      <h2>🚉 Deine Zugverbindungen</h2>
+      <h2>Dein Pendel-Ergebnis</h2>
       <div class="result-meta">
         Reisetag: ${esc(target.toLocaleDateString("de-DE",{
           timeZone:"Europe/Berlin",weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"
@@ -687,7 +687,7 @@ async function checkConnection() {
       const trainDeparture = best?.departure?.actual || best?.departure?.scheduled;
 
       if (trainDeparture && best._forecast && recommendationAllowed) {
-        html += `<div id="departure-recommendation" aria-live="polite">${renderDeparture(best,best._route,Math.ceil(best._route.travelTimeSeconds/60),Date.now(),buffer,target.getTime(),checked)}</div>`;
+        html = `<div id="departure-recommendation" aria-live="polite">${renderDeparture(best,best._route,Math.ceil(best._route.travelTimeSeconds/60),Date.now(),buffer,target.getTime(),checked)}</div>` + html;
         html += `<details class="card map-panel" id="route-map-panel"><summary>Autoroute auf der Karte anzeigen</summary><p class="small" id="route-map-note">Routendaten: TomTom. Beim Öffnen werden externe Kartendienste geladen.</p><p id="route-map-summary"></p><div id="route-map" aria-label="Autoroute nach Hochheim"></div><p class="small" id="route-map-traffic"></p><button type="button" id="route-map-reset" disabled>Kartenausschnitt zurücksetzen</button></details>`;
       }
       html += `<details class="alternatives card"${bestIndex<0?" open":""}><summary>Zugverbindungen und Alternativen (${unique.length})</summary>${journeyHtml}</details>`;
@@ -710,7 +710,8 @@ async function checkConnection() {
       buttons.forEach(button=>button.addEventListener("click",()=>{
         const index=Number(button.dataset.journeyIndex);
         const chosen=unique.slice(0,5)[index];
-        if(!chosen||!chosen._forecast||!selectableJourney(chosen,Date.now()))return;
+        if(!chosen||!chosen._forecast)return;
+        if(!selectableJourney(chosen,Date.now())){button.textContent="Abfahrtszeit überschritten – erneut prüfen";button.disabled=true;return;}
         buttons.forEach(b=>{const active=b===button;b.setAttribute("aria-pressed",String(active));b.textContent=active?"Ausgewählt":"Verbindung auswählen";b.closest("article").classList.toggle("best",active);});
         recommendation.innerHTML=renderDeparture(chosen,chosen._route,Math.ceil(chosen._route.travelTimeSeconds/60),Date.now(),buffer,target.getTime(),checked);
         startCountdown(chosen._leave,checked);
