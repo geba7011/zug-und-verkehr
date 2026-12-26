@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: 'Type UPLOAD-0.7.4-NO-DEPLOY'
+        description: 'Type UPLOAD-0.7.5-NO-DEPLOY'
         required: true
         type: string
 permissions:
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   upload:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'UPLOAD-0.7.4-NO-DEPLOY'
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'UPLOAD-0.7.5-NO-DEPLOY'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: staged-worker-upload
@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 732c6c29c5b81a02fa94972f08b6f66b958ee3cc
+          ref: a2e6ab58a9cc7a39fd7cf3758a5688b7ed537730
           path: release-source
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -33,8 +33,8 @@ jobs:
       - name: Verify tested source
         working-directory: release-source
         run: |
-          test "$(git rev-parse HEAD)" = 732c6c29c5b81a02fa94972f08b6f66b958ee3cc
-          test "$(git hash-object worker/worker.js)" = c74ba5daa44c86f62634ac869b0a263604b26848
+          test "$(git rev-parse HEAD)" = a2e6ab58a9cc7a39fd7cf3758a5688b7ed537730
+          test "$(git hash-object worker/worker.js)" = 8c13606a6988c1c0478f15f351654ef23452b177
           node --test worker/worker.test.mjs
       - name: Install locked Wrangler
         run: |
