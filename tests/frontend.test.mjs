@@ -5,8 +5,9 @@ import vm from "node:vm";
 const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
-const context=vm.createContext({document:{getElementById:()=>node},localStorage:{getItem:()=>null},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture};})();"),context);
+const nodes=new Map();
+const context=vm.createContext({document:{getElementById:id=>{if(!nodes.has(id))nodes.set(id,{...node});return nodes.get(id);}},localStorage:{getItem:()=>null},Intl,Date});
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -65,3 +66,6 @@ test("delay labels distinguish unknown and short delays",()=>{const f=context.lo
 
 test('alternative departure uses its own leave time',()=>{const j=journey();j.departure=event('07:47');j.arrival=event('08:18');const a=run(j,'07:00');assert.equal(a._leave,stamp('07:21'));assert.match(context.logic.renderDeparture(a,{},21,stamp('07:00')),/07:21/);});
 test('expired or missing leave time cannot produce recommendation',()=>{assert.equal(context.logic.selectableJourney({_leave:null},0),false);assert.match(context.logic.renderDeparture(run(),{},21,stamp('07:36')),/nicht mehr erreichbar/);});
+
+test('station buffer validates range and integer',()=>{const f=context.logic.normalizeBuffer;for(const x of [null,4,31,5.5,'bad'])assert.equal(f(x),5);assert.equal(f('15'),15);assert.equal(f(30),30);});
+test('variable buffer changes leave and reachability',()=>{const a=assess(journey(),stamp('08:30'),stamp('07:00'),21,15);assert.equal(a._leave,stamp('07:25'));assert.equal(assess(journey(),stamp('08:30'),stamp('07:26'),21,15),null);assert.match(context.logic.renderDeparture(a,{},21,stamp('07:00'),15),/15 Minuten/);});
