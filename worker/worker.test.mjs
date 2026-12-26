@@ -180,7 +180,7 @@ test('preview app is authenticated, same origin and matches frontend snapshot', 
   assert.equal(response.headers.get('Access-Control-Allow-Origin'),null);
   assert.match(response.headers.get('Content-Security-Policy'),/connect-src 'self'/);
   assert.equal(response.headers.get('Content-Security-Policy'),"default-src 'none'; script-src 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js; style-src 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css; img-src https://tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/dist/images/ data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
-  const expected=await readFile(new URL('./fixtures/preview-0.9.2-dev.5.txt',import.meta.url),'utf8');
+  const expected=await readFile(new URL('./fixtures/preview-0.9.4-dev.1.txt',import.meta.url),'utf8');
   assert.equal(await response.text(),expected);
 });
 
