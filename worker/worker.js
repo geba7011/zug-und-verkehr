@@ -34,10 +34,10 @@ const unb64 = value => Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g
 async function tokenKey(secret) {
   return crypto.subtle.importKey("raw",encoder.encode("journey-token-v1:"+secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
 }
-async function issueJourneyToken(item,key) {
+async function issueJourneyToken(item,key,travelDirection="outbound",boardStation="3006998") {
   if(typeof item.JourneyDetailRef?.ref !== "string" || item.JourneyDetailRef.ref.length>4096 || !validDate(item.date) || !/^([01]\d|2[0-3]):[0-5]\d:00$/.test(item.time)) return null;
   const payload=b64(encoder.encode(JSON.stringify({expires:Date.now()+600000,item:{
-    JourneyDetailRef:item.JourneyDetailRef,ProductAtStop:item.ProductAtStop,product:item.product,line:item.line,
+    travelDirection,boardStation,JourneyDetailRef:item.JourneyDetailRef,ProductAtStop:item.ProductAtStop,product:item.product,line:item.line,
     date:item.date,time:item.time,rtDate:item.rtDate,rtTime:item.rtTime,rtTrack:item.rtTrack,
     cancelled:item.cancelled,partCancelled:item.partCancelled,direction:item.direction,JourneyStatus:item.JourneyStatus,prognosisType:item.prognosisType
   }})));
@@ -530,6 +530,9 @@ const application = {
         // ----------------------------------------------
 
         if (url.pathname === "/rmv-departures") {
+          const travelDirection=url.searchParams.get("direction")??"outbound";
+          const station=url.searchParams.get("station")??(travelDirection==="return"?"3000010":"3006998");
+          if(url.searchParams.getAll("direction").length>1||url.searchParams.getAll("station").length>1||!(travelDirection==="outbound"?station==="3006998":travelDirection==="return"&&["3000010","3007010"].includes(station))) return json({code:"INVALID_RAIL_DIRECTION",version:VERSION},400);
           const date = url.searchParams.get("date");
           const time = url.searchParams.get("time");
 
@@ -586,7 +589,7 @@ const application = {
           const rmvUrl = new URL(`${RMV_API_BASE}/departureBoard`);
 
           rmvUrl.searchParams.set("accessId", env.RMV_ACCESS_ID);
-          rmvUrl.searchParams.set("id", STATIONS.hochheimRMV);
+          rmvUrl.searchParams.set("id", station);
           rmvUrl.searchParams.set("date", requestedDate);
           rmvUrl.searchParams.set("time", requestedTime);
           rmvUrl.searchParams.set("duration", String(duration));
@@ -609,7 +612,7 @@ const application = {
           const key = await tokenKey(env.RMV_ACCESS_ID);
           if (Array.isArray(original.Departure)) {
             await Promise.all(original.Departure.map(async (item,i)=>{
-              const token=await issueJourneyToken(item,key);
+              const token=await issueJourneyToken(item,key,travelDirection,station);
               if(token) result.Departure[i].journeyToken=token;
             }));
           }
@@ -617,8 +620,9 @@ const application = {
           return json({
             status: "RMV-Abfahrtsabfrage erfolgreich",
             service: "departureBoard",
-            station: "Hochheim (Main) Bf",
-            stationId: STATIONS.hochheimRMV,
+            station: travelDirection==="outbound"?"Hochheim (Main) Bf":station==="3007010"?"Frankfurt Hbf tief":"Frankfurt Hbf",
+            stationId: station,
+            ...(travelDirection==="return"?{travelDirection}:{}),
             requestedDate,
             requestedTime,
             durationMinutes: duration,
@@ -633,6 +637,9 @@ const application = {
         // ----------------------------------------------
 
         if (url.pathname === "/rmv-journey") {
+          const travelDirection=url.searchParams.get("direction")??"outbound";
+          const station=url.searchParams.get("station")??(travelDirection==="return"?"3000010":"3006998");
+          if(url.searchParams.getAll("direction").length>1||url.searchParams.getAll("station").length>1||!(travelDirection==="outbound"?station==="3006998":travelDirection==="return"&&["3000010","3007010"].includes(station))) return json({code:"INVALID_RAIL_DIRECTION",version:VERSION},400);
           const date = url.searchParams.get("date");
           const time = url.searchParams.get("time");
           const line = url.searchParams.get("line");
@@ -675,7 +682,7 @@ const application = {
           const token = url.searchParams.get("journeyToken");
           if (token !== null) {
             selected = await readJourneyToken(token,env.RMV_ACCESS_ID);
-            if (!selected || selected.date !== date || selected.time !== time+":00" || getDepartureLine(selected)!==line.toUpperCase().replace(/\s/g,"")) {
+            if (!selected || (selected.travelDirection??"outbound")!==travelDirection || (selected.boardStation??"3006998")!==station || selected.date !== date || selected.time !== time+":00" || getDepartureLine(selected)!==line.toUpperCase().replace(/\s/g,"")) {
               return json({error:"Ungültige oder abgelaufene Fahrtreferenz",code:"INVALID_JOURNEY_TOKEN",version:VERSION},400);
             }
           } else {
@@ -683,7 +690,7 @@ const application = {
             new URL(`${RMV_API_BASE}/departureBoard`);
 
           departureUrl.searchParams.set("accessId", env.RMV_ACCESS_ID);
-          departureUrl.searchParams.set("id", STATIONS.hochheimRMV);
+          departureUrl.searchParams.set("id", station);
           departureUrl.searchParams.set("date", date);
           departureUrl.searchParams.set("time", time);
           departureUrl.searchParams.set("duration", "30");
@@ -718,7 +725,7 @@ const application = {
           if (matches.length === 0) {
             return json({
               status: "Keine passende Abfahrt gefunden",
-              station: "Hochheim (Main) Bf",
+              station: travelDirection==="outbound"?"Hochheim (Main) Bf":"Frankfurt Hbf",
               requestedDate: date,
               requestedTime: time,
               requestedLine: line,
@@ -777,54 +784,37 @@ const application = {
           const journeyData = repairObjectStrings(journeyOriginal);
           const stops = journeyData.Stops?.Stop || [];
 
-          const hochheimIndex = stops.findIndex(stop =>
-            String(stop.extId) === STATIONS.hochheimRMV
-          );
-
-          const frankfurtIndex = stops.findIndex((stop, index) =>
-            hochheimIndex !== -1 &&
-            index > hochheimIndex &&
-            ["3000010", "3007010"].includes(String(stop.extId))
-          );
-
-          if (hochheimIndex === -1 || frankfurtIndex === -1) {
-            return json({
-              status: "Fahrtverlauf erhalten, Zielhalt nicht eindeutig gefunden",
-              requestedDate: date,
-              requestedTime: time,
-              requestedLine: line,
-              stopsFound: stops.length,
-              hochheimFound: hochheimIndex !== -1,
-              frankfurtFound: frankfurtIndex !== -1,
-              rawJourneyOriginal: journeyOriginal,
-              version: VERSION
-            });
-          }
-
-          const hochheim = stops[hochheimIndex];
-          const frankfurt = stops[frankfurtIndex];
+          const departureIndex=stops.findIndex(stop=>String(stop.extId)===station && (travelDirection==="outbound" || (stop.depTime===selected.time && stop.depDate===selected.date)));
+          const arrivalIndex=stops.findIndex((stop,index)=>departureIndex!==-1&&index>departureIndex&&(travelDirection==="return"?String(stop.extId)===STATIONS.hochheimRMV:["3000010","3007010"].includes(String(stop.extId))));
+          const hochheimIndex=travelDirection==="return"?arrivalIndex:departureIndex;
+          const frankfurtIndex=travelDirection==="return"?departureIndex:arrivalIndex;
+          if(departureIndex===-1||arrivalIndex===-1) return json({
+            status:"Fahrtverlauf erhalten, Zielhalt nicht eindeutig gefunden",requestedDate:date,requestedTime:time,requestedLine:line,stopsFound:stops.length,hochheimFound:hochheimIndex!==-1,frankfurtFound:frankfurtIndex!==-1,rawJourneyOriginal:journeyOriginal,version:VERSION
+          });
+          const departureStop=stops[departureIndex];
+          const arrivalStop=stops[arrivalIndex];
 
           // HAFAS boarding/alighting restrictions are distinct from cancellations.
-          const boardingAllowed = explicitFlag(hochheim.rtBoarding) ?? explicitFlag(hochheim.boarding);
-          const alightingAllowed = explicitFlag(frankfurt.rtAlighting) ?? explicitFlag(frankfurt.alighting);
+          const boardingAllowed = explicitFlag(departureStop.rtBoarding) ?? explicitFlag(departureStop.boarding);
+          const alightingAllowed = explicitFlag(arrivalStop.rtAlighting) ?? explicitFlag(arrivalStop.alighting);
           const cancellation = {
             journeyCancelled: explicitFlag(selected.cancelled, journeyData.cancelled),
-            departureCancelled: explicitFlag(hochheim.depCancelled, hochheim.cancelled),
-            arrivalCancelled: explicitFlag(frankfurt.arrCancelled, frankfurt.cancelled),
+            departureCancelled: explicitFlag(departureStop.depCancelled, departureStop.cancelled),
+            arrivalCancelled: explicitFlag(arrivalStop.arrCancelled, arrivalStop.cancelled),
             partCancelled: explicitFlag(selected.partCancelled, journeyData.partCancelled)
           };
 
           const departureScheduled =
-            hochheim.depTime || selected.time || null;
+            departureStop.depTime || selected.time || null;
 
           const departureRealtime =
-            hochheim.rtDepTime || selected.rtTime || null;
+            departureStop.rtDepTime || selected.rtTime || null;
 
-          const arrivalScheduled = frankfurt.arrTime || null;
-          const arrivalRealtime = frankfurt.rtArrTime || null;
+          const arrivalScheduled = arrivalStop.arrTime || null;
+          const arrivalRealtime = arrivalStop.rtArrTime || null;
 
-          const depDates = eventDates(hochheim.depDate || selected.date, hochheim.rtDepTime ? hochheim.rtDepDate : selected.rtDate, departureRealtime);
-          const arrDates = eventDates(frankfurt.arrDate, frankfurt.rtArrDate, arrivalRealtime);
+          const depDates = eventDates(departureStop.depDate || selected.date, departureStop.rtDepTime ? departureStop.rtDepDate : selected.rtDate, departureRealtime);
+          const arrDates = eventDates(arrivalStop.arrDate, arrivalStop.rtArrDate, arrivalRealtime);
           const departureDelay = datedMinutes(depDates.scheduledDate, departureScheduled, depDates.realtimeDate, departureRealtime);
 
           const arrivalDelay = datedMinutes(arrDates.scheduledDate, arrivalScheduled, arrDates.realtimeDate, arrivalRealtime);
@@ -847,29 +837,29 @@ const application = {
             nonnegative(datedMinutes(depDates.actualDate, departureActual, arrDates.actualDate, arrivalActual));
 
           const departurePlatformRealtime =
-            hochheim.rtDepTrack || selected.rtTrack || null;
+            departureStop.rtDepTrack || selected.rtTrack || null;
 
           const departurePlatform =
-            departurePlatformRealtime || hochheim.depTrack || null;
+            departurePlatformRealtime || departureStop.depTrack || null;
 
           const arrivalPlatformRealtime =
-            frankfurt.rtArrTrack || null;
+            arrivalStop.rtArrTrack || null;
 
           const arrivalPlatform =
-            arrivalPlatformRealtime || frankfurt.arrTrack || null;
+            arrivalPlatformRealtime || arrivalStop.arrTrack || null;
 
           const departurePlatformChanged =
             !!departurePlatformRealtime &&
-            !!hochheim.depTrack &&
-            departurePlatformRealtime !== hochheim.depTrack;
+            !!departureStop.depTrack &&
+            departurePlatformRealtime !== departureStop.depTrack;
 
           const arrivalPlatformChanged =
             !!arrivalPlatformRealtime &&
-            !!frankfurt.arrTrack &&
-            arrivalPlatformRealtime !== frankfurt.arrTrack;
+            !!arrivalStop.arrTrack &&
+            arrivalPlatformRealtime !== arrivalStop.arrTrack;
 
           const routeStops = stops
-            .slice(hochheimIndex, frankfurtIndex + 1)
+            .slice(departureIndex, arrivalIndex + 1)
             .map(stop => ({
               name: stop.name || null,
               stationId: stop.extId || null,
@@ -942,10 +932,10 @@ const application = {
             null;
 
           const arrivalStationName =
-            frankfurt.name || "Frankfurt (Main) Hbf";
+            arrivalStop.name || (travelDirection==="return"?"Hochheim (Main) Bf":"Frankfurt (Main) Hbf");
 
           const isDeepStation =
-            String(frankfurt.extId) === "3007010";
+            String(arrivalStop.extId) === "3007010";
 
           return json({
             status: "success",
@@ -966,10 +956,11 @@ const application = {
 
               routeValidation: {
                 hochheimFound: true,
-                frankfurtFoundAfterHochheim: true,
+                frankfurtFoundAfterHochheim: travelDirection==="outbound",
+                ...(travelDirection==="return"?{travelDirection,hochheimFoundAfterFrankfurt:true,departureIndex,arrivalIndex}:{}),
                 hochheimIndex,
                 frankfurtIndex,
-                destinationStationId: frankfurt.extId || null
+                destinationStationId: arrivalStop.extId || null
               },
 
               direction: fixMojibake(selected.direction || null),
@@ -981,13 +972,13 @@ const application = {
               prognosisType: selected.prognosisType || null,
 
               departure: {
-                station: hochheim.name || "Hochheim (Main) Bf",
+                station: departureStop.name || (travelDirection==="return"?"Frankfurt Hbf":"Hochheim (Main) Bf"),
                 ...depDates,
                 scheduled: formatTime(departureScheduled),
                 realtime: formatTime(departureRealtime),
                 actual: formatTime(departureActual),
                 delayMinutes: departureDelay,
-                platformScheduled: hochheim.depTrack || null,
+                platformScheduled: departureStop.depTrack || null,
                 platformRealtime: departurePlatformRealtime,
                 platform: departurePlatform,
                 platformChanged: departurePlatformChanged,
@@ -997,8 +988,8 @@ const application = {
               arrival: {
                 station: arrivalStationName,
                 ...arrDates,
-                stationId: frankfurt.extId || null,
-                stationType: isDeepStation
+                stationId: arrivalStop.extId || null,
+                stationType: travelDirection==="return"?"Hochheim":isDeepStation
                   ? "Frankfurt Hbf tief"
                   : "Frankfurt Hbf",
 
@@ -1007,7 +998,7 @@ const application = {
                 actual: formatTime(arrivalActual),
                 delayMinutes: arrivalDelay,
 
-                platformScheduled: frankfurt.arrTrack || null,
+                platformScheduled: arrivalStop.arrTrack || null,
                 platformRealtime: arrivalPlatformRealtime,
                 platform: arrivalPlatform,
                 platformChanged: arrivalPlatformChanged,
