@@ -55,7 +55,7 @@ class GuardTests(unittest.TestCase):
         self.assertIn("run: python3 scripts/f30-guard.py",pre)
         self.assertNotIn("wrangler",pre)
         self.assertNotIn("PREVIEW_AUTH_PASSWORD",pre)
-        self.assertIn("github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-0.9.4-DEV2-NO-DEPLOY'",w)
+        self.assertIn("github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-0.9.4-DEV3-NO-DEPLOY'",w)
     def test_previous_production_rejected(self):
         self.assertEqual(g.EXPECTED,"0e8c9a0d-8576-4ed5-b6f7-9c577bdf86fd")
         self.d["result"]["deployments"][0]["versions"][0]["version_id"]="aa6aaad7-1bc2-4f08-a62d-5d239f7be536"
