@@ -72,12 +72,13 @@ test('variable buffer changes leave and reachability',()=>{const a=assess(journe
 
 const {forecastArrival,applyForecast}=context.logic;
 const forecastJourney=()=>run(journey(),"07:00",null);
-const forecastData=()=>({backendRelease:"0.7.5",routingMode:"arriveAt",requestedArrival:"2026-12-28T06:54:00.000Z",route:{departureTime:"2026-12-28T07:28:08+01:00",arrivalTime:"2026-12-28T07:53:59+01:00",travelTimeSeconds:1551}});
+const forecastData=()=>({backendRelease:"0.7.6",routingMode:"arriveAt",requestedArrival:"2026-12-28T06:54:00.000Z",route:{departureTime:"2026-12-28T07:28:08+01:00",arrivalTime:"2026-12-28T07:53:59+01:00",travelTimeSeconds:1551}});
 test("forecast uses seven minute station buffer",()=>assert.equal(forecastArrival(forecastJourney(),7),stamp("07:54")));
 test("forecast rounds departure down",()=>assert.equal(applyForecast(forecastJourney(),forecastData(),stamp("07:54"),stamp("07:00"))._leave,stamp("07:28")));
 test("forecast marks expired departure unreachable",()=>assert.equal(applyForecast(forecastJourney(),forecastData(),stamp("07:54"),stamp("07:29"))._reachable,false));
 test("forecast rejects mismatched requested arrival",()=>assert.throws(()=>applyForecast(forecastJourney(),forecastData(),stamp("07:55"),stamp("07:00"))));
-test("forecast rejects late arrival",()=>{const d=forecastData();d.route.arrivalTime="2026-12-28T07:54:01+01:00";assert.throws(()=>applyForecast(forecastJourney(),d,stamp("07:54"),stamp("07:00")));});
+test("forecast compensates one second late arrival",()=>{const d=forecastData();d.route.arrivalTime="2026-12-28T07:54:01+01:00";assert.equal(applyForecast(forecastJourney(),d,stamp("07:54"),stamp("07:00"))._leave,stamp("07:28"));});
+test("forecast rejects large arrival offset",()=>{const d=forecastData();d.route.arrivalTime="2026-12-28T07:55:01+01:00";assert.throws(()=>applyForecast(forecastJourney(),d,stamp("07:54"),stamp("07:00")));});
 test("forecast rejects legacy response",()=>{const d=forecastData();delete d.backendRelease;assert.throws(()=>applyForecast(forecastJourney(),d,stamp("07:54"),stamp("07:00")));});
 
  test("result count retains confirmed count before forecast filtering",()=>{assert.match(script,/const confirmedCount=unique\.length;[\s\S]*unique\.splice/);assert.match(script,/\$\{confirmedCount\} bestätigte Zugverbindungen/);});
