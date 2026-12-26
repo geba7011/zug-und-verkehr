@@ -89,3 +89,6 @@ Consolidated frontend 689debe and backend 79c14a2 on main 193d124, retaining old
 
 ## 0.9.2-dev.3 — F40–F43
 User browser acceptance on 04a03673: S1 07:17 selected, leave 06:46, forecast 24 min vs current 21 min, 7 min buffer. Map unavailable; confirmed CSP omitted Leaflet and tile sources. Corrected scoped CSP, preserved confirmed count before filtering, removed stale public preview API switch, updated exact snapshot and regression guards. Fresh CI and protected browser retest required. No activation.
+
+## F44 — 0.9.2-dev.4
+Dev.3 browser: 5 min buffer partial forecast failure blocked all recommendations; 7 min succeeded, RE14 07:01 leave 06:31, Leaflet controls and attribution visible. Exact cause unknown. Isolate forecast errors, show escaped per-journey reason, align duration tolerance to backend 60s, retry transient errors once within shared deadline, select first valid forecast without claiming latest when incomplete forecasts. Rail detail incompleteness still blocks recommendations. Added regression tests; CI and browser acceptance pending. No production activation.
