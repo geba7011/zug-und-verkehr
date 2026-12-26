@@ -192,7 +192,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.9.4-dev.1";
+const APP_VERSION = "0.9.4-dev.2";
 const FORECAST_LIMIT=5;
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
@@ -384,7 +384,7 @@ function applyForecast(j,data,arrival,now){
  const route=data?.route;
  const leave=Date.parse(route?.departureTime);
  const end=Date.parse(route?.arrivalTime);
- if(!["0.7.6","0.7.7-dev.1"].includes(data?.backendRelease)||data.routingMode!=="arriveAt"||Date.parse(data.requestedArrival)!==arrival||
+ if(!["0.7.6","0.7.7-dev.2"].includes(data?.backendRelease)||data.routingMode!=="arriveAt"||Date.parse(data.requestedArrival)!==arrival||
  !Number.isFinite(leave)||!Number.isFinite(end)||end<=leave||Math.abs(end-arrival)>60000||
  !Number.isFinite(route.travelTimeSeconds)||route.travelTimeSeconds<=0||Math.abs(end-leave-route.travelTimeSeconds*1000)>60000)throw new Error("Ungültige Verkehrsprognose");
  const safeLeave=Math.floor(Math.min(leave,arrival-route.travelTimeSeconds*1000,arrival-(end-leave))/60000)*60000;
@@ -768,7 +768,7 @@ function assessReturn(j,earliest,now){
 }
 function applyReturnForecast(j,data,start){
  const route=data?.route,dep=Date.parse(route?.departureTime),arr=Date.parse(route?.arrivalTime),duration=route?.travelTimeSeconds;
- if(data?.backendRelease!=="0.7.7-dev.1"||data.direction!=="return"||data.routingMode!=="departAt"||Date.parse(data.requestedDeparture)!==start||![dep,arr,duration].every(Number.isFinite)||duration<=0||arr<=dep||Math.abs(dep-start)>60000||Math.abs(arr-dep-duration*1000)>60000)throw Error("Ungültige Rückfahrtprognose");
+ if(data?.backendRelease!=="0.7.7-dev.2"||data.direction!=="return"||data.routingMode!=="departAt"||Date.parse(data.requestedDeparture)!==start||![dep,arr,duration].every(Number.isFinite)||duration<=0||arr<=dep||Math.abs(dep-start)>60000||Math.abs(arr-dep-duration*1000)>60000)throw Error("Ungültige Rückfahrtprognose");
  return {...j,_carStart:start,_home:Math.ceil(Math.max(arr,start+duration*1000,start+arr-dep)/60000)*60000,_route:route};
 }
 function returnTime(ms){const p=dateAndTime(new Date(ms));return germanDate(p.date)+" · "+p.time+" Uhr";}
