@@ -82,3 +82,16 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 ### F30 staged upload for backend 0.7.5
 - Candidate PR9 commit a2e6ab58a9cc7a39fd7cf3758a5688b7ed537730, central CI job 160540845845 passed 64 tests, audit clean.
 - Dashboard 2026-12-26 09:59 CET confirms aa6aaad7 at 100%; ad33a5ef inactive main build. Pin upload source and worker blob; update expected active ID. No activation or merge authorized. Token validity and live provider checks pending.
+
+
+## 2026-12-26 — Integrated 0.9.2-dev.2 candidate
+Consolidated frontend 689debe and backend 79c14a2 on main 193d124, retaining old branches. Backend live B01–B07 passed on earlier e599a2ec preview; current 1223 s vs Monday arriveAt 1551 s. Separate historical/live fields null. Updated protected same-origin app snapshot; backend regression 15/15 on 79c14a2. Old PRs 8/9 report merge conflicts and missing new central-ci. New integrated candidate requires fresh CI, pinned upload and browser acceptance. No production activation or merge. Preview-specific frontend API address must be removed before production release.
+
+## 0.9.2-dev.3 — F40–F43
+User browser acceptance on 04a03673: S1 07:17 selected, leave 06:46, forecast 24 min vs current 21 min, 7 min buffer. Map unavailable; confirmed CSP omitted Leaflet and tile sources. Corrected scoped CSP, preserved confirmed count before filtering, removed stale public preview API switch, updated exact snapshot and regression guards. Fresh CI and protected browser retest required. No activation.
+
+## F44 — 0.9.2-dev.4
+Dev.3 browser: 5 min buffer partial forecast failure blocked all recommendations; 7 min succeeded, RE14 07:01 leave 06:31, Leaflet controls and attribution visible. Exact cause unknown. Isolate forecast errors, show escaped per-journey reason, align duration tolerance to backend 60s, retry transient errors once within shared deadline, select first valid forecast without claiming latest when incomplete forecasts. Rail detail incompleteness still blocks recommendations. Added regression tests; CI and browser acceptance pending. No production activation.
+
+## F45 — frontend 0.9.2-dev.5 / backend 0.7.6 (wire 0.7.4)
+Direct test A 07:56 local returned INVALID_FORECAST_RESPONSE; B 07:54 returned arrival 07:53:59, departure 07:28:08, duration 1551s. Exact A rejection reason unknown. Add reason and timestamps, symmetric 60s arrival tolerance, positive duration and conservative departure min(provider departure, target minus reported duration, target minus timestamp duration), floor minute. Calendar validation, no retry for explicit invalid forecast. Tests updated; CI and live acceptance pending. Tolerance is local policy, not provider guarantee. No activation.
