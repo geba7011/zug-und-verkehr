@@ -179,7 +179,7 @@ test('preview app is authenticated, same origin and matches frontend snapshot', 
   assert.equal(response.headers.get('Cache-Control'),'no-store');
   assert.equal(response.headers.get('Access-Control-Allow-Origin'),null);
   assert.match(response.headers.get('Content-Security-Policy'),/connect-src 'self'/);
-  const expected=(await readFile(new URL('./fixtures/preview-0.8.5.txt',import.meta.url),'utf8')).replace('const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";','const API_BASE = location.origin;');
+  const expected=await readFile(new URL('./fixtures/preview-0.9.2-dev.2.txt',import.meta.url),'utf8');
   assert.equal(await response.text(),expected);
 });
 
@@ -242,4 +242,26 @@ test('integration runner is preview-only, authenticated and syntactically valid'
  new vm.Script(script);
  assert.ok(script.includes('params.set("journeyToken",candidate.journeyToken)'));
  assert.equal((await worker.fetch(new Request(host+'/tests',{headers,method:'POST'}),env)).status,404);
+});
+
+test('forecast opt-in and legacy protocol',async()=>{
+ const original=globalThis.fetch;
+ const arrival=new Date(Math.floor(Date.now()/1000)*1000+86400000).toISOString().replace('.000Z','Z');
+ const path='/tomtom-route?arriveAt='+encodeURIComponent(arrival);
+ let calls=0, invalid=false;
+ try{
+ globalThis.fetch=async url=>{
+ calls++;
+ if(url.pathname.includes('/geocode/'))return Response.json({results:[{position:{lat:49.88,lon:8.27}}]});
+ assert.equal(url.searchParams.get('arriveAt'),arrival);
+ return Response.json({routes:[{summary:{travelTimeInSeconds:1200,departureTime:new Date(Date.parse(arrival)-1200000).toISOString(),arrivalTime:invalid?new Date(Date.parse(arrival)+60000).toISOString():arrival,historicTrafficTravelTimeInSeconds:1200},legs:[]}]});
+ };
+ const env={TOMTOM_API_KEY:'dummy'};
+ for(const v of ['','bad','2020-01-01T00:00:00Z',new Date(Date.now()+9*86400000).toISOString().replace(/\.\d+Z$/,'Z')])assert.equal((await call('/tomtom-route?arriveAt='+encodeURIComponent(v),env)).status,400);
+ assert.equal(calls,0);
+ const response=await call(path,env);assert.equal(response.status,200);
+ const data=await response.json();assert.equal(data.version,'0.7.4');assert.equal(data.backendRelease,'0.7.5');assert.equal(data.routingMode,'arriveAt');
+ invalid=true;assert.equal((await call(path,env)).status,502);
+ assert.equal((await (await call('/health')).json()).backendRelease,'0.7.5');
+ }finally{globalThis.fetch=original;}
 });
