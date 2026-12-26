@@ -7,7 +7,7 @@ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
 const nodes=new Map();
 const context=vm.createContext({document:{getElementById:id=>{if(!nodes.has(id))nodes.set(id,{...node});return nodes.get(id);}},localStorage:{getItem:()=>null},location:{hostname:'localhost'},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer,forecastArrival,applyForecast,forecastChoice,forecastRequest,countdownState};})();"),context);
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer,forecastArrival,applyForecast,forecastChoice,forecastRequest,countdownState,assessReturn,applyReturnForecast,bounded};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -98,3 +98,17 @@ test("cockpit timeline and arrival reserve",()=>{const j=applyForecast(forecastJ
 test("cockpit recommendation prepended before details",()=>assert.match(script,/html = `<div id="departure-recommendation"[\s\S]*?\+ html;/));
 
 test("cockpit highlights selected rail journey and platforms",()=>{const j=run(journey(),"07:00");j.displayNumber="RE4";j.departure.platform="2";j.arrival.platform="1";const h=context.logic.renderDeparture(j,{},21,stamp("07:00"));assert.match(h,/class="rail-highlight"/);assert.match(h,/RE4/);assert.match(h,/Gleis 2/);assert.match(h,/Gleis 1/);assert.match(h,/22 Min. Zugfahrt/);});
+
+const back=context.logic.assessReturn,backForecast=context.logic.applyReturnForecast;
+const returnJourney=()=>({line:"RE4",routeValidation:{hochheimFoundAfterFrankfurt:true},departure:event("17:00"),arrival:event("17:23")});
+test("return journey direction and earliest departure",()=>{assert.equal(back(returnJourney(),stamp("16:55"),stamp("16:45"))._arr,stamp("17:23"));assert.equal(back(journey(),stamp("07:00"),stamp("06:00")),null);assert.equal(back(returnJourney(),stamp("17:01"),stamp("16:45")),null);});
+test("return cancellation and boarding restrictions",()=>{for(const flags of [{explicitlyUnavailable:true},{boardingAllowed:false},{alightingAllowed:false},{cancellation:{arrivalCancelled:true}}])assert.equal(back({...returnJourney(),...flags},stamp("16:55"),stamp("16:45")),null);});
+test("return delay does not extend boarding cutoff",()=>{const j=returnJourney();j.departure.actual="17:10";assert.equal(back(j,stamp("17:01"),stamp("16:45")),null);});
+test("return missing arrival date rejected",()=>{const j=returnJourney();delete j.arrival.actualDate;assert.equal(back(j,stamp("16:55"),stamp("16:45")),null);});
+const returnData=()=>({backendRelease:"0.7.7-dev.1",direction:"return",routingMode:"departAt",requestedDeparture:new Date(stamp("17:28")).toISOString(),route:{departureTime:new Date(stamp("17:28")).toISOString(),arrivalTime:new Date(stamp("17:50")).toISOString(),travelTimeSeconds:1320}});
+test("return forecast computes home arrival",()=>assert.equal(backForecast(returnJourney(),returnData(),stamp("17:28"))._home,stamp("17:50")));
+test("return forecast rounds conservatively",()=>{const d=returnData();d.route.arrivalTime=new Date(stamp("17:50")+1000).toISOString();assert.equal(backForecast(returnJourney(),d,stamp("17:28"))._home,stamp("17:51"));});
+test("return forecast rejects wrong direction or requested departure",()=>{for(const d of [{...returnData(),direction:"outbound"},{...returnData(),requestedDeparture:new Date(stamp("17:29")).toISOString()}])assert.throws(()=>backForecast(returnJourney(),d,stamp("17:28")));});
+test("return forecast rejects inconsistent duration",()=>{const d=returnData();d.route.travelTimeSeconds=1000;assert.throws(()=>backForecast(returnJourney(),d,stamp("17:28")));});
+test("return settings bounds",()=>{assert.equal(context.logic.bounded("",0,60,10),10);assert.equal(context.logic.bounded("0",0,60,10),0);assert.equal(context.logic.bounded("31",5,30,5),5);});
+test("outbound accepts new backend release",()=>{const d=forecastData();d.backendRelease="0.7.7-dev.1";assert.ok(applyForecast(forecastJourney(),d,stamp("07:54"),stamp("07:00"))._forecast);});
