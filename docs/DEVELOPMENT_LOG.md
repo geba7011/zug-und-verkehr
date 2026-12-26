@@ -91,3 +91,6 @@ User GO: UX01–UX12, prominent departure, timeline, journey duration, arrival r
 User screenshot confirms prominent 07:30 departure, RE4 08:01–08:23, 53 min total; requests stronger train emphasis. Added dedicated rail card with line, times, platforms, realtime status and duration; suppress redundant same-day dates. Added regression test. CI and visual acceptance pending.
 
 User GO: separate duration and arrival reserve into responsive metric tiles, retaining values and accessible labels. Final CI and browser acceptance pending.
+
+## 0.9.3 release preparation — 2026-12-26
+Accepted preview commit 55b39c4, CI and Pages PASS. T01–T04 PASS (screenshots, selected S1 and RE4, 5/15 min buffer); T05 PASS by user confirmation; T07 visible iPhone and iPad landscape layout PASS. T06 partial: automated countdown tests pass, pre-travel message confirmed, actual travel-day countdown and browser warning/expiry states outstanding. See PR18 comment 8098611476 for evidence and limitations. Final version label only changed in index.html. No backend changes, no merge authorized. Final CI and explicit production decision pending. Previous 0.9.2 release: PR17 merged e39c615, Pages success; backend 0.7.6 activated version 0e8c9a0d per earlier dashboard evidence; current deployment not independently reverified. Obsolete PR cleanup and temporary token revocation not confirmed.
