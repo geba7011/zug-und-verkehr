@@ -34,6 +34,16 @@ const unb64 = value => Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g
 async function tokenKey(secret) {
   return crypto.subtle.importKey("raw",encoder.encode("journey-token-v1:"+secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
 }
+function getDepartureLine(item) {
+  return (
+    item.ProductAtStop?.name ||
+    item.ProductAtStop?.product?.name ||
+    item.product?.name ||
+    item.line?.name ||
+    ""
+  ).toUpperCase().replace(/\s/g, "");
+}
+
 async function issueJourneyToken(item,key,travelDirection="outbound",boardStation="3006998") {
   if(typeof item.JourneyDetailRef?.ref !== "string" || item.JourneyDetailRef.ref.length>4096 || !validDate(item.date) || !/^([01]\d|2[0-3]):[0-5]\d:00$/.test(item.time)) return null;
   const payload=b64(encoder.encode(JSON.stringify({expires:Date.now()+600000,item:{
@@ -676,15 +686,6 @@ const application = {
             }, 400);
           }
 
-          function getDepartureLine(item) {
-            return (
-              item.ProductAtStop?.name ||
-              item.ProductAtStop?.product?.name ||
-              item.product?.name ||
-              item.line?.name ||
-              ""
-            ).toUpperCase().replace(/\s/g, "");
-          }
 
           let selected;
           const token = url.searchParams.get("journeyToken");
