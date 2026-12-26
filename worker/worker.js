@@ -9,7 +9,8 @@ const RMV_API_BASE = "https://www.rmv.de/hapi";
 
 const TOMTOM_API_BASE = "https://api.tomtom.com";
 
-const VERSION = "0.7.4";
+const VERSION = "0.7.4"; // Legacy wire protocol
+const BACKEND_RELEASE = "0.7.5";
 const UPSTREAM_TIMEOUT_MS = 6000;
 async function upstream(url, stage) {
   const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
@@ -301,6 +302,7 @@ const application = {
       return json({
         status: "online",
         service: "zug-verkehr-api",
+        backendRelease: BACKEND_RELEASE,
         version: VERSION
       });
     }
@@ -310,6 +312,9 @@ const application = {
     // ==================================================
 
     if (url.pathname === "/tomtom-route") {
+      const arriveAt=url.searchParams.get("arriveAt");
+      const requested=Date.parse(arriveAt||"");
+      if(url.searchParams.has("arriveAt") && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(arriveAt)||!Number.isFinite(requested)||requested<=Date.now()||requested>Date.now()+8*86400000||url.searchParams.getAll("arriveAt").length!==1)) return json({code:"INVALID_ARRIVE_AT",version:VERSION,backendRelease:BACKEND_RELEASE},400);
       if (!env.TOMTOM_API_KEY) {
         return json({
           status: "TomTom-Zugangsdaten fehlen",
@@ -384,6 +389,7 @@ const application = {
         routeUrl.searchParams.set("sectionType", "traffic");
         routeUrl.searchParams.set("computeTravelTimeFor", "all");
         routeUrl.searchParams.set("language", "de-DE");
+        if(arriveAt) routeUrl.searchParams.set("arriveAt",new Date(requested).toISOString().replace(".000Z","Z"));
 
         const routeResponse = await upstream(routeUrl, "tomtom.route");
 
@@ -405,6 +411,10 @@ const application = {
           }, 502);
         }
 
+        if(arriveAt){
+          const s=route.summary, dep=Date.parse(s.departureTime), arr=Date.parse(s.arrivalTime);
+          if(!Number.isFinite(dep)||!Number.isFinite(arr)||!Number.isFinite(s.travelTimeInSeconds)||s.travelTimeInSeconds<=0||arr>requested||requested-arr>60000||Math.abs((arr-dep)/1000-s.travelTimeInSeconds)>60) return json({code:"INVALID_FORECAST_RESPONSE",version:VERSION,backendRelease:BACKEND_RELEASE},502);
+        }
         const points = (route.legs || []).flatMap(leg =>
           (leg.points || []).map(point => ({
             lat: point.latitude,
@@ -415,6 +425,9 @@ const application = {
         return json({
           status: "TomTom-Routenberechnung erfolgreich",
           service: "calculateRoute",
+          backendRelease: BACKEND_RELEASE,
+          routingMode: arriveAt?"arriveAt":"current",
+          requestedArrival: arriveAt?new Date(requested).toISOString():null,
           version: VERSION,
           trafficEnabled: true,
 
