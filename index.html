@@ -192,7 +192,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.9.4-dev.3";
+const APP_VERSION = "0.9.4-dev.4";
 const FORECAST_LIMIT=5;
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
@@ -384,7 +384,7 @@ function applyForecast(j,data,arrival,now){
  const route=data?.route;
  const leave=Date.parse(route?.departureTime);
  const end=Date.parse(route?.arrivalTime);
- if(!["0.7.6","0.7.7-dev.3"].includes(data?.backendRelease)||data.routingMode!=="arriveAt"||Date.parse(data.requestedArrival)!==arrival||
+ if(!["0.7.6","0.7.7-dev.4"].includes(data?.backendRelease)||data.routingMode!=="arriveAt"||Date.parse(data.requestedArrival)!==arrival||
  !Number.isFinite(leave)||!Number.isFinite(end)||end<=leave||Math.abs(end-arrival)>60000||
  !Number.isFinite(route.travelTimeSeconds)||route.travelTimeSeconds<=0||Math.abs(end-leave-route.travelTimeSeconds*1000)>60000)throw new Error("Ungültige Verkehrsprognose");
  const safeLeave=Math.floor(Math.min(leave,arrival-route.travelTimeSeconds*1000,arrival-(end-leave))/60000)*60000;
@@ -530,6 +530,7 @@ function loadLeaflet(){
   });
   return leafletPromise;
 }
+function routeDriveMinutes(route){return Math.ceil(route.travelTimeSeconds/60);}
 function attachRouteMap(route,returning=false){
   const panel=document.getElementById("route-map-panel");
   if(!panel)return;
@@ -539,9 +540,10 @@ function attachRouteMap(route,returning=false){
   const summary=document.getElementById("route-map-summary");
   const parts=[];
   if(Number.isFinite(route.distanceMeters)&&route.distanceMeters>=0)parts.push((route.distanceMeters/1000).toLocaleString("de-DE",{maximumFractionDigits:1})+" km");
-  if(Number.isFinite(route.travelTimeSeconds)&&route.travelTimeSeconds>=0)parts.push(Math.ceil(route.travelTimeSeconds/60)+" Min.");
+  if(Number.isFinite(route.travelTimeSeconds)&&route.travelTimeSeconds>=0)parts.push(routeDriveMinutes(route)+" Min.");
   summary.textContent=parts.join(" · ");
   const reset=document.getElementById("route-map-reset");
+  reset.disabled=true;reset.onclick=null;note.textContent="Routendaten: TomTom. Beim Öffnen werden externe Kartendienste geladen.";document.getElementById("route-map-traffic").textContent="";
   if(!coords){note.textContent="Keine gültige Routengeometrie verfügbar.";return;}
   panel.ontoggle=async()=>{
     if(!panel.open)return;
@@ -551,7 +553,7 @@ function attachRouteMap(route,returning=false){
       if(generation!==mapGeneration||!panel.open||activeMap)return;
       activeMap=L.map("route-map",{scrollWheelZoom:false});
       const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
-      tiles.on("tileerror",()=>{note.textContent="Basiskarte teilweise nicht verfügbar. Routendaten: TomTom.";});
+      tiles.on("tileerror",()=>{if(generation!==mapGeneration)return;note.textContent="Basiskarte teilweise nicht verfügbar. Routendaten: TomTom.";});
       tiles.addTo(activeMap);
       const line=L.polyline(coords,{color:"#1769aa",weight:5}).addTo(activeMap);
       const sections=route.trafficSections;
@@ -561,7 +563,7 @@ function attachRouteMap(route,returning=false){
         L.polyline(coords.slice(s.start,s.end+1),{color:(s.severity===4||s.severity===0)?"#8055a0":s.severity===3?"#b91c1c":"#d97706",weight:6}).addTo(activeMap).bindTooltip(trafficDelayLabel(source?.delayInSeconds),{sticky:true});
       }
       document.getElementById("route-map-traffic").textContent=(segments.length?"Blau: Route · Orange: Verzögerung · Rot: schwere Verzögerung · Violett: unbekannter Schweregrad oder unbestimmte Verzögerung":"Blau: Route. Keine darstellbaren Verkehrsstörungen; keine Aussage über freie Fahrt.");
-      L.circleMarker(coords[0],{radius:8,color:"#1769aa",fillOpacity:1}).addTo(activeMap).bindTooltip("Start",{permanent:true,direction:"top"});
+      L.circleMarker(coords[0],{radius:8,color:"#1769aa",fillOpacity:1}).addTo(activeMap).bindTooltip(returning?"Hochheim":"Start",{permanent:true,direction:"top"});
       L.circleMarker(coords[coords.length-1],{radius:8,color:"#23834a",fillOpacity:1}).addTo(activeMap).bindTooltip(returning?"Mommenheim":"Hochheim",{permanent:true,direction:"top"});
       const fit=()=>activeMap?.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16});
       fit(); reset.disabled=false; reset.onclick=fit;
@@ -768,12 +770,19 @@ function assessReturn(j,earliest,now){
 }
 function applyReturnForecast(j,data,start){
  const route=data?.route,dep=Date.parse(route?.departureTime),arr=Date.parse(route?.arrivalTime),duration=route?.travelTimeSeconds;
- if(data?.backendRelease!=="0.7.7-dev.3"||data.direction!=="return"||data.routingMode!=="departAt"||Date.parse(data.requestedDeparture)!==start||![dep,arr,duration].every(Number.isFinite)||duration<=0||arr<=dep||Math.abs(dep-start)>60000||Math.abs(arr-dep-duration*1000)>60000)throw Error("Ungültige Rückfahrtprognose");
+ if(data?.backendRelease!=="0.7.7-dev.4"||data.direction!=="return"||data.routingMode!=="departAt"||Date.parse(data.requestedDeparture)!==start||![dep,arr,duration].every(Number.isFinite)||duration<=0||arr<=dep||Math.abs(dep-start)>60000||Math.abs(arr-dep-duration*1000)>60000)throw Error("Ungültige Rückfahrtprognose");
  return {...j,_carStart:start,_home:Math.ceil(Math.max(arr,start+duration*1000,start+arr-dep)/60000)*60000,_route:route};
 }
 function returnTime(ms){const p=dateAndTime(new Date(ms));return germanDate(p.date)+" · "+p.time+" Uhr";}
+function returnCountdownState(j,access,nowMode,checked,now){
+ const cutoff=j._cutoff-access*60000,left=cutoff-now;
+ if(left<=0)return {state:"expired",label:"Nicht mehr sicher erreichbar – erneut prüfen"};
+ if(dateAndTime(new Date(j._dep)).date!==dateAndTime(new Date(now)).date)return {state:"future",label:"Countdown am Reisetag verfügbar."};
+ return {state:"active",label:(left<60000?"Jetzt aufbrechen":"Aufbruch in "+Math.floor(left/60000)+" Min.")+(now-checked>300000?" · Daten älter als 5 Min., bitte aktualisieren.":"")};
+}
+function returnSelection(j){return {html:renderReturn(j),route:j._route};}
 function renderReturn(j,access,nowMode,checked){
- return '<section class="cockpit"><div>Voraussichtlich zu Hause</div><div class="time" id="returnHome">'+esc(returnTime(j._home))+'</div><div id="returnCountdown"></div></section><section class="card"><h2>Dein Heimweg</h2><section class="rail-highlight"><div class="line">🚆 '+esc(j.line)+'</div><div class="times"><div>'+esc(returnTime(j._dep))+'<br>Frankfurt Hbf · Gleis '+esc(j.departure.platform||"–")+'</div><div>'+esc(returnTime(j._arr))+'<br>Hochheim · Gleis '+esc(j.arrival.platform||"–")+'</div></div><div>'+esc(delayText(j.departure.delayMinutes))+' · Ankunft: '+esc(delayText(j.arrival.delayMinutes))+'</div></section><p>🚗 Autoabfahrt: '+esc(returnTime(j._carStart))+'</p><p>🏠 Ankunft: '+esc(returnTime(j._home))+'</p><p>Autofahrt ca. '+Math.ceil(j._route.travelTimeSeconds/60)+' Min. · Gesamt ab Zugabfahrt '+Math.ceil((j._home-j._dep)/60000)+' Min.</p></section>';
+ return '<section class="cockpit"><div>Voraussichtlich zu Hause</div><div class="time" id="returnHome">'+esc(dateAndTime(new Date(j._home)).time)+' Uhr</div><div>'+esc(germanDate(dateAndTime(new Date(j._home)).date))+'</div><div id="returnCountdown"></div></section><section class="card"><h2>Dein Heimweg</h2><section class="rail-highlight"><div class="line">🚆 '+esc(j.line)+'</div><div class="times"><div>'+esc(returnTime(j._dep))+'<br>Frankfurt Hbf · Gleis '+esc(j.departure.platform||"–")+'</div><div>'+esc(returnTime(j._arr))+'<br>Hochheim · Gleis '+esc(j.arrival.platform||"–")+'</div></div><div>'+esc(delayText(j.departure.delayMinutes))+' · Ankunft: '+esc(delayText(j.arrival.delayMinutes))+'</div></section><p>🚗 Autoabfahrt: '+esc(returnTime(j._carStart))+'</p><p>🏠 Ankunft: '+esc(returnTime(j._home))+'</p><p>Autofahrt ca. '+routeDriveMinutes(j._route)+' Min. · Gesamt ab Zugabfahrt '+Math.ceil((j._home-j._dep)/60000)+' Min.</p></section>';
 }
 function returnWindows(earliest){
  const start=Math.floor(earliest/60000)*60000;
@@ -782,7 +791,7 @@ function returnWindows(earliest){
 async function loadReturnBoard(w,deadline,load=getJson){
  try{
  const data=await load("/rmv-departures",{...dateAndTime(new Date(w.start)),duration:w.duration,direction:"return",station:w.station,compact:true},deadline);
- if(data.backendRelease!=="0.7.7-dev.3"||!Array.isArray(data.result?.Departure)||!Number.isInteger(data.rawCount)||data.rawCount<data.result.Departure.length||data.limitReached!==(data.rawCount>=100))throw Error("Ungültige kompakte Stationsantwort");
+ if(data.backendRelease!=="0.7.7-dev.4"||!Array.isArray(data.result?.Departure)||!Number.isInteger(data.rawCount)||data.rawCount<data.result.Departure.length||data.limitReached!==(data.rawCount>=100))throw Error("Ungültige kompakte Stationsantwort");
  if(data.limitReached&&w.duration>10){
  const first=Math.floor(w.duration/2);
  const a=await loadReturnBoard({...w,duration:first},deadline,load);
@@ -823,12 +832,12 @@ async function checkReturn(){
  incomplete ||=details.some(d=>d?._error);
  const seen=new Set(),valid=details.filter(d=>d&&!d._error).sort((a,b)=>a._arr-b._arr).filter(j=>{const key=[j.line,j._dep,j._arr].join("|");if(seen.has(key))return false;seen.add(key);return true;});
  const forecasts=await mapWithLimit(valid.slice(0,FORECAST_LIMIT),2,async j=>{const start=j._arr+buffer*60000;return applyReturnForecast(j,await forecastRequest(()=>getJson("/tomtom-route",{direction:"return",departAt:new Date(start).toISOString().replace(".000Z","Z")},deadline),deadline),start);});
- const checked=Date.now(),choices=forecasts.filter(j=>!j._error&&j._cutoff>checked+(nowMode?access*60000:0)).sort((a,b)=>a._home-b._home);
+ const checked=Date.now(),choices=forecasts.filter(j=>!j._error&&j._cutoff>checked+access*60000).sort((a,b)=>a._home-b._home);
  const partial=incomplete||forecasts.some(j=>j._error)||valid.length>FORECAST_LIMIT;
  if(!choices.length||incomplete){statusBox.textContent="Keine verlässliche Rückfahrtempfehlung. "+(incomplete?"Zugdaten unvollständig. ":"")+"Abfragen: "+returnBoardStats(boards)+" · Kandidaten: "+candidates.length+" · Duplikate: "+duplicates+" · Detailfehler: "+details.filter(d=>d?._error).length+" · Prognosefehler: "+forecasts.filter(j=>j._error).length+". Bitte erneut prüfen.";return;}
  statusBox.innerHTML='<div id="returnRecommendation"></div>'+(partial?'<div class="warn">Nur unter erfolgreich geprüften Verbindungen bewertet; weitere Verbindungen oder Prognosen fehlen.</div>':'')+'<details class="card"><summary>Alternative Zugverbindungen</summary>'+choices.map((j,i)=>'<button type="button" data-return-index="'+i+'">'+esc(j.line+" · "+returnTime(j._dep)+" → "+returnTime(j._home))+'</button>').join("")+'</details><details class="card map-panel" id="route-map-panel"><summary>Autoroute nach Hause</summary><p id="route-map-note">Routendaten: TomTom</p><p id="route-map-summary"></p><div id="route-map"></div><p id="route-map-traffic"></p><button id="route-map-reset" disabled>Kartenausschnitt zurücksetzen</button></details><p class="small">Version '+APP_VERSION+' · Abruf '+esc(returnTime(checked))+'</p><p class="small">'+esc(returnBoardStats(boards)+' · Kandidaten: '+candidates.length+' · Duplikate: '+duplicates)+'</p>';
- function choose(j){if(!j||j._cutoff<=Date.now()+(nowMode?access*60000:0)){statusBox.textContent="Verbindung nicht mehr sicher erreichbar. Bitte erneut prüfen.";stopCountdown();clearRouteMap();return;}stopCountdown();clearRouteMap();byId("returnRecommendation").innerHTML=renderReturn(j,access,nowMode,checked);attachRouteMap(j._route,true);
- const tick=()=>{const left=j._cutoff-Date.now()-(nowMode?access*60000:0),el=byId("returnCountdown");if(!el)return;if(left<=0){el.textContent="Nicht mehr sicher erreichbar – erneut prüfen";byId("returnHome").textContent="Erneut prüfen";stopCountdown();}else el.textContent=(nowMode?"Aufbruch in ":"Bis Zugabfahrt: ")+Math.floor(left/60000)+" Min."+(Date.now()-checked>300000?" · Daten älter als 5 Min.":"");};countdownTimer=setInterval(tick,1000);tick();}
+ function choose(j){if(!j||j._cutoff<=Date.now()+access*60000){statusBox.textContent="Verbindung nicht mehr sicher erreichbar. Bitte erneut prüfen.";stopCountdown();clearRouteMap();return;}stopCountdown();clearRouteMap();const selected=returnSelection(j);byId("returnRecommendation").innerHTML=selected.html;statusBox.querySelectorAll("[data-return-index]").forEach(b=>{const active=choices[Number(b.dataset.returnIndex)]===j;b.setAttribute("aria-pressed",String(active));b.style.outline=active?"3px solid #163f38":"";});attachRouteMap(selected.route,true);
+ const tick=()=>{const el=byId("returnCountdown");if(!el){stopCountdown();return;}const c=returnCountdownState(j,access,nowMode,checked,Date.now());el.textContent=c.label;if(c.state==="expired"){byId("returnHome").textContent="Erneut prüfen";stopCountdown();}};countdownTimer=setInterval(tick,1000);tick();}
  statusBox.querySelectorAll("[data-return-index]").forEach(b=>b.onclick=()=>choose(choices[Number(b.dataset.returnIndex)]));choose(choices[0]);
  }catch(e){statusBox.textContent="Rückfahrt konnte nicht geladen werden: "+e.message;}finally{button.disabled=false;returnControls.forEach(e=>e.disabled=false);}
 }
