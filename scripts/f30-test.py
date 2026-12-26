@@ -39,7 +39,8 @@ class GuardTests(unittest.TestCase):
         self.assertIn("e896fbde3a7bb05e7460152665ec4337b602beff7b1f1754ba958a642508333d",w)
         self.assertIn("sha256sum -c -",w)
         self.assertIn("git diff --exit-code -- release-tools/package-lock.json",w)
-        self.assertLess(w.index("npm audit --prefix release-tools --audit-level=low"),w.index("CLOUDFLARE_API_TOKEN:"))
+        upload=w.split("  upload:\n",1)[1]
+        self.assertLess(upload.index("npm audit --prefix release-tools --audit-level=low"),upload.index("CLOUDFLARE_API_TOKEN:"))
         self.assertIn("|| rc=$?",w)
         self.assertIn("exit \"$rc\"",w)
         self.assertEqual(w.count("versions upload --name"),1)
