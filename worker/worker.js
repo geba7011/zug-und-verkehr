@@ -10,7 +10,7 @@ const RMV_API_BASE = "https://www.rmv.de/hapi";
 const TOMTOM_API_BASE = "https://api.tomtom.com";
 
 const VERSION = "0.7.4"; // Legacy wire protocol
-const BACKEND_RELEASE = "0.7.7-dev.2";
+const BACKEND_RELEASE = "0.7.7-dev.3";
 const UPSTREAM_TIMEOUT_MS = 6000;
 async function upstream(url, stage) {
   const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
@@ -624,6 +624,18 @@ const application = {
             if(!rows)return json({code:"INVALID_DEPARTURE_BOARD",version:VERSION},502);
             const relevant=rows.filter(item=>["S1","RE4","RE14"].includes(getDepartureLine(item)));
             return json({status:"success",direction:travelDirection,stationId:station,departures:rows.length,relevantDepartures:relevant.length,limitReached:rows.length>=100,lines:[...new Set(relevant.map(getDepartureLine))],connections:relevant.map(item=>({line:getDepartureLine(item),stationId:item.stopExtId,date:item.date,time:item.time,rtDate:item.rtDate,rtTime:item.rtTime}))});
+          }
+          const compact=travelDirection==="return"&&url.searchParams.get("compact")==="true";
+          if(compact){
+            if(!Array.isArray(original.Departure))return json({code:"INVALID_DEPARTURE_BOARD",version:VERSION},502);
+            const rows=original.Departure, relevant=rows.filter(item=>["S1","RE4","RE14"].includes(getDepartureLine(item)));
+            const key=await tokenKey(env.RMV_ACCESS_ID);
+            const Departure=await Promise.all(relevant.map(async item=>{
+              const stationId=String(item.stopExtId??"");
+              const token=["3000010","3007010"].includes(stationId)?await issueJourneyToken(item,key,travelDirection,stationId):null;
+              return {ProductAtStop:{name:getDepartureLine(item)},stopExtId:stationId,JourneyDetailRef:{ref:item.JourneyDetailRef?.ref},date:item.date,time:item.time,rtDate:item.rtDate,rtTime:item.rtTime,cancelled:item.cancelled,journeyToken:token};
+            }));
+            return json({status:"success",version:VERSION,backendRelease:BACKEND_RELEASE,stationId:station,rawCount:rows.length,limitReached:rows.length>=100,result:{Departure}});
           }
           const key = await tokenKey(env.RMV_ACCESS_ID);
           if (Array.isArray(original.Departure)) {
