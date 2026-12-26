@@ -82,3 +82,7 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 ### F30 staged upload for backend 0.7.5
 - Candidate PR9 commit a2e6ab58a9cc7a39fd7cf3758a5688b7ed537730, central CI job 160540845845 passed 64 tests, audit clean.
 - Dashboard 2026-12-26 09:59 CET confirms aa6aaad7 at 100%; ad33a5ef inactive main build. Pin upload source and worker blob; update expected active ID. No activation or merge authorized. Token validity and live provider checks pending.
+
+
+## 2026-12-26 — Integrated 0.9.2-dev.2 candidate
+Consolidated frontend 689debe and backend 79c14a2 on main 193d124, retaining old branches. Backend live B01–B07 passed on earlier e599a2ec preview; current 1223 s vs Monday arriveAt 1551 s. Separate historical/live fields null. Updated protected same-origin app snapshot; backend regression 15/15 on 79c14a2. Old PRs 8/9 report merge conflicts and missing new central-ci. New integrated candidate requires fresh CI, pinned upload and browser acceptance. No production activation or merge. Preview-specific frontend API address must be removed before production release.
