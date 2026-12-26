@@ -7,7 +7,7 @@ const fs = require("node:fs");
  const page=await browser.newPage({viewport:{width:768,height:1024}});
  await page.clock.setFixedTime(new Date("2026-12-26T19:00:00Z"));
  const html=fs.readFileSync("index.html","utf8");
- const day="2026-12-26", release="0.7.7-dev.4",version="0.7.4";
+ const day="2026-12-26", release="0.7.7",version="0.7.4";
  const rows=["20:20","20:50"].map((time,i)=>({ProductAtStop:{name:"S1"},stopExtId:"3007010",JourneyDetailRef:{ref:"ref"+i},date:day,time:time+":00",journeyToken:"token"+i}));
  const calls=[];
  await page.route("**/*",async route=>{
