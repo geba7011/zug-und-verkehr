@@ -86,3 +86,6 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 
 ## 2026-12-26 — 0.9.3-dev.1 Pendler-Cockpit
 User GO: UX01–UX12, prominent departure, timeline, journey duration, arrival reserve, collapsible alternatives, selection synchronization, day-of-travel countdown, urgency, freshness, responsive layout, map preservation, fail-closed warnings. Frontend only; no merge or backend change. Countdown freshness threshold 5 minutes provisional; test and review pending. PWA deferred to 0.9.4.
+
+### 0.9.3-dev.2
+User screenshot confirms prominent 07:30 departure, RE4 08:01–08:23, 53 min total; requests stronger train emphasis. Added dedicated rail card with line, times, platforms, realtime status and duration; suppress redundant same-day dates. Added regression test. CI and visual acceptance pending.
