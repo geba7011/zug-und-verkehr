@@ -104,3 +104,7 @@ User GO: R01–R13 as agreed, direction toggle, now-home and planned return, ear
 - Return tokens now bind actual allowed boarding stop; frontend uses that stop and deduplicates before detail cap. Both board queries retained pending coverage proof. Board count >=100 and malformed boards fail closed.
 - summary=true provides compact diagnostics; failure UI includes candidate/duplicate/detail/forecast counts. Provider-side product filtering remains open.
 - Frontend 0.9.4-dev.2, backend 0.7.7-dev.2, wire 0.7.4. Preview snapshot synchronized. Added backend and frontend regression cases; CI and live acceptance pending. NO-GO for merge or production activation.
+
+
+### F47 — dev.3
+Live dev.2 T04 failed both board calls; compact summary on 28 Dec 21:00 returned 102 raw, 2 S1, cap true. Exact full-call failure unknown. Added compact signed relevant-only return boards, raw cap metadata, 30-minute windows per station with bounded recursive splitting down to 7/8 minutes, station-specific errors and regression tests. Provider-side product mask not verified or enabled. Existing outbound unchanged except compatible release label. CI and live acceptance pending; no merge or upload.
