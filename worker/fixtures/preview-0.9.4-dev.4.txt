@@ -655,7 +655,7 @@ async function checkConnection() {
       const arrival=forecastArrival(j,buffer);
       if(arrival<=Date.now())return {...j,_reachable:false};
       try{
-        if(!forecastCache.has(arrival))forecastCache.set(arrival,forecastRequest(()=>getJson("/tomtom-route",{arriveAt:new Date(arrival).toISOString().replace(".000Z","Z")},deadline),deadline));
+        if(!forecastCache.has(arrival))forecastCache.set(arrival,forecastRequest(()=>getJson("/tomtom-route",{forecastContract:"0.7.7",arriveAt:new Date(arrival).toISOString().replace(".000Z","Z")},deadline),deadline));
         return applyForecast(j,await forecastCache.get(arrival),arrival,Date.now());
       }catch(e){return {...j,_forecastFailed:true,_forecastReason:e.message,_leave:null};}
     });
