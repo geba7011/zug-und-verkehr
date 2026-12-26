@@ -82,3 +82,15 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 ### F30 staged upload for backend 0.7.5
 - Candidate PR9 commit a2e6ab58a9cc7a39fd7cf3758a5688b7ed537730, central CI job 160540845845 passed 64 tests, audit clean.
 - Dashboard 2026-12-26 09:59 CET confirms aa6aaad7 at 100%; ad33a5ef inactive main build. Pin upload source and worker blob; update expected active ID. No activation or merge authorized. Token validity and live provider checks pending.
+
+
+## 2026-12-26 — 0.9.3-dev.1 Pendler-Cockpit
+User GO: UX01–UX12, prominent departure, timeline, journey duration, arrival reserve, collapsible alternatives, selection synchronization, day-of-travel countdown, urgency, freshness, responsive layout, map preservation, fail-closed warnings. Frontend only; no merge or backend change. Countdown freshness threshold 5 minutes provisional; test and review pending. PWA deferred to 0.9.4.
+
+### 0.9.3-dev.2
+User screenshot confirms prominent 07:30 departure, RE4 08:01–08:23, 53 min total; requests stronger train emphasis. Added dedicated rail card with line, times, platforms, realtime status and duration; suppress redundant same-day dates. Added regression test. CI and visual acceptance pending.
+
+User GO: separate duration and arrival reserve into responsive metric tiles, retaining values and accessible labels. Final CI and browser acceptance pending.
+
+## 0.9.3 release preparation — 2026-12-26
+Accepted preview commit 55b39c4, CI and Pages PASS. T01–T04 PASS (screenshots, selected S1 and RE4, 5/15 min buffer); T05 PASS by user confirmation; T07 visible iPhone and iPad landscape layout PASS. T06 partial: automated countdown tests pass, pre-travel message confirmed, actual travel-day countdown and browser warning/expiry states outstanding. See PR18 comment 8098611476 for evidence and limitations. Final version label only changed in index.html. No backend changes, no merge authorized. Final CI and explicit production decision pending. Previous 0.9.2 release: PR17 merged e39c615, Pages success; backend 0.7.6 activated version 0e8c9a0d per earlier dashboard evidence; current deployment not independently reverified. Obsolete PR cleanup and temporary token revocation not confirmed.
