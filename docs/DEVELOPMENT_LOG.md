@@ -78,3 +78,7 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 - User iPad test: default RE4 08:01 -> leave 07:35; alternative S1 08:17 -> leave 07:51 with 21 min drive and 5 min buffer; selected state confirmed. User explicitly confirmed map stays open and recommendation updates on selection.
 - Two provider timeouts at desired arrival 10:30; subsequent production 0.9.0 at 10:30 and preview at 09:30 both worked per user. Cause not confirmed; no backend logs reviewed. Track reliability and bounded retry evaluation separately, no timeout changes in this release.
 - Final version 0.9.1 prepared; final CI and preview pending. No merge or production deployment authorized by this preparation. Backend unchanged.
+
+### 0.9.2-dev.1 – configurable station buffer
+- 0.9.1 merged bcd05c4, production Pages run 51922653005 success, user positive feedback.
+- User approved 5–30 minute integer slider, default 5, local storage, reachability recalculation. Apply buffer to candidate and journey filters and recommendation. On committed slider change invalidate old results and automatically run fresh search; disable slider during search. This uses additional existing API requests, not a new provider; chosen to avoid reusing previously filtered candidates. Map resets and default journey is selected after refresh. Browser acceptance and CI pending. Forecast deferred to dev.2; backend unchanged.
