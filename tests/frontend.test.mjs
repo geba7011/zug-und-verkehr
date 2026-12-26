@@ -7,7 +7,7 @@ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
 const nodes=new Map();
 const context=vm.createContext({document:{getElementById:id=>{if(!nodes.has(id))nodes.set(id,{...node});return nodes.get(id);}},localStorage:{getItem:()=>null},location:{hostname:'localhost'},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer,forecastArrival,applyForecast};})();"),context);
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer,forecastArrival,applyForecast,forecastChoice,forecastRequest};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -81,3 +81,7 @@ test("forecast rejects late arrival",()=>{const d=forecastData();d.route.arrival
 test("forecast rejects legacy response",()=>{const d=forecastData();delete d.backendRelease;assert.throws(()=>applyForecast(forecastJourney(),d,stamp("07:54"),stamp("07:00")));});
 
  test("result count retains confirmed count before forecast filtering",()=>{assert.match(script,/const confirmedCount=unique\.length;[\s\S]*unique\.splice/);assert.match(script,/\$\{confirmedCount\} bestätigte Zugverbindungen/);});
+
+test("partial forecast failure preserves valid choice",()=>{const j={_forecast:true,_leave:stamp("07:28")};assert.equal(context.logic.forecastChoice([{_forecastFailed:true},j],false,stamp("07:00")),1);assert.equal(context.logic.forecastChoice([j],true,stamp("07:00")),-1);assert.equal(context.logic.forecastChoice([j],false,stamp("07:29")),-1);});
+test("temporary forecast failure retries once",async()=>{let n=0;assert.equal(await context.logic.forecastRequest(async()=>{if(++n===1)throw Error("HTTP 503");return 42;},10000,()=>0),42);assert.equal(n,2);});
+test("invalid forecast does not retry",async()=>{let n=0;await assert.rejects(context.logic.forecastRequest(async()=>{n++;throw Error("HTTP 400");},10000,()=>0));assert.equal(n,1);});
