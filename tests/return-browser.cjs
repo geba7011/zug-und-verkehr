@@ -5,7 +5,7 @@ const fs = require("node:fs");
  const browser=await chromium.launch({headless:true});
  try {
  const page=await browser.newPage({viewport:{width:768,height:1024}});
- await page.clock.install({time:new Date("2026-12-26T19:00:00Z")});
+ await page.clock.setFixedTime(new Date("2026-12-26T19:00:00Z"));
  const html=fs.readFileSync("index.html","utf8");
  const day="2026-12-26", release="0.7.7-dev.4",version="0.7.4";
  const rows=["20:20","20:50"].map((time,i)=>({ProductAtStop:{name:"S1"},stopExtId:"3007010",JourneyDetailRef:{ref:"ref"+i},date:day,time:time+":00",journeyToken:"token"+i}));
@@ -14,7 +14,7 @@ const fs = require("node:fs");
  const u=new URL(route.request().url()),p=u.searchParams;
  if(u.hostname==="test.invalid")return route.fulfill({contentType:"text/html",body:html});
  if(u.hostname!=="zug-verkehr-api.77versichert-drehung.workers.dev")return route.abort();
- calls.push(u.pathname);
+ calls.push(u.pathname+"?"+p.toString());
  let data;
  if(u.pathname==="/rmv-departures"){const selected=p.get("station")==="3007010"&&p.get("time")==="20:10"?[rows[0]]:p.get("station")==="3007010"&&p.get("time")==="20:40"?[rows[1]]:[];data={rawCount:selected.length,limitReached:false,result:{Departure:selected}};}
  else if(u.pathname==="/rmv-journey"){const i=Number(p.get("journeyToken").slice(-1)),event=time=>({actual:time,scheduled:time,actualDate:day,scheduledDate:day,platform:"1",delayMinutes:0});data={status:"success",journey:{line:"S1",routeValidation:{hochheimFoundAfterFrankfurt:true},departure:event(i?"20:50":"20:20"),arrival:event(i?"21:20":"20:50")}};}
@@ -26,9 +26,10 @@ const fs = require("node:fs");
  await page.locator("#returnTab").click();
  await page.locator("#accessBuffer").fill("10");
  await page.locator("#returnBuffer").fill("5");
+ await page.locator("#returnBuffer").blur();
  await page.locator("#returnCheck").click();
  const buttons=page.locator("[data-return-index]");
- await buttons.nth(1).waitFor();
+ try { await buttons.nth(1).waitFor({timeout:10000}); } catch(e) { console.error("F49 status:",await page.locator("#status").innerText(),"API calls:",JSON.stringify(calls)); throw e; }
  assert.equal(await buttons.count(),2);
  const before=calls.length;
  for(const [i,minutes,home] of [[0,21,"21:16"],[1,20,"21:45"],[0,21,"21:16"]]){
