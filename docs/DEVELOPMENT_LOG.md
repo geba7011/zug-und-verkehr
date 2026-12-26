@@ -86,3 +86,6 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 
 ## 2026-12-26 — Integrated 0.9.2-dev.2 candidate
 Consolidated frontend 689debe and backend 79c14a2 on main 193d124, retaining old branches. Backend live B01–B07 passed on earlier e599a2ec preview; current 1223 s vs Monday arriveAt 1551 s. Separate historical/live fields null. Updated protected same-origin app snapshot; backend regression 15/15 on 79c14a2. Old PRs 8/9 report merge conflicts and missing new central-ci. New integrated candidate requires fresh CI, pinned upload and browser acceptance. No production activation or merge. Preview-specific frontend API address must be removed before production release.
+
+## 0.9.2-dev.3 — F40–F43
+User browser acceptance on 04a03673: S1 07:17 selected, leave 06:46, forecast 24 min vs current 21 min, 7 min buffer. Map unavailable; confirmed CSP omitted Leaflet and tile sources. Corrected scoped CSP, preserved confirmed count before filtering, removed stale public preview API switch, updated exact snapshot and regression guards. Fresh CI and protected browser retest required. No activation.
