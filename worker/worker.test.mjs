@@ -330,3 +330,13 @@ test('F46 grouped Frankfurt board uses actual stop and compact diagnostics',asyn
  const summary=await (await call(path+'&summary=true',env)).json();assert.equal(summary.departures,2);assert.equal(summary.relevantDepartures,2);assert.equal(summary.limitReached,false);assert.equal(summary.result,undefined);assert.ok(!JSON.stringify(summary).includes('journeyToken'));
  }finally{globalThis.fetch=original;}
 });
+
+test('F47 compact board preserves raw cap and signs only relevant rows',async()=>{
+ const original=globalThis.fetch,env={RMV_ACCESS_ID:'dummy'};
+ try{
+ const item={stopExtId:'3007010',ProductAtStop:{name:'S1'},date:'2026-12-28',time:'21:12:00',JourneyDetailRef:{ref:'fixture'}};
+ globalThis.fetch=async()=>Response.json({Departure:[item,...Array.from({length:101},()=>({...item,ProductAtStop:{name:'U4'}}))]});
+ const d=await (await call('/rmv-departures?date=2026-12-28&time=21:00&direction=return&station=3000010&compact=true',env)).json();
+ assert.equal(d.rawCount,102);assert.equal(d.limitReached,true);assert.equal(d.result.Departure.length,1);assert.ok(d.result.Departure[0].journeyToken);assert.equal(d.backendRelease,'0.7.7-dev.3');
+ }finally{globalThis.fetch=original;}
+});
