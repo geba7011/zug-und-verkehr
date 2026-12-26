@@ -92,3 +92,6 @@ User browser acceptance on 04a03673: S1 07:17 selected, leave 06:46, forecast 24
 
 ## F44 — 0.9.2-dev.4
 Dev.3 browser: 5 min buffer partial forecast failure blocked all recommendations; 7 min succeeded, RE14 07:01 leave 06:31, Leaflet controls and attribution visible. Exact cause unknown. Isolate forecast errors, show escaped per-journey reason, align duration tolerance to backend 60s, retry transient errors once within shared deadline, select first valid forecast without claiming latest when incomplete forecasts. Rail detail incompleteness still blocks recommendations. Added regression tests; CI and browser acceptance pending. No production activation.
+
+## F45 — frontend 0.9.2-dev.5 / backend 0.7.6 (wire 0.7.4)
+Direct test A 07:56 local returned INVALID_FORECAST_RESPONSE; B 07:54 returned arrival 07:53:59, departure 07:28:08, duration 1551s. Exact A rejection reason unknown. Add reason and timestamps, symmetric 60s arrival tolerance, positive duration and conservative departure min(provider departure, target minus reported duration, target minus timestamp duration), floor minute. Calendar validation, no retry for explicit invalid forecast. Tests updated; CI and live acceptance pending. Tolerance is local policy, not provider guarantee. No activation.
