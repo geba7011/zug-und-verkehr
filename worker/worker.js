@@ -609,10 +609,18 @@ const application = {
 
           const original = await response.json();
           const result = repairObjectStrings(original);
+          if(url.searchParams.get("summary")==="true"){
+            const rows=Array.isArray(original.Departure)?original.Departure:null;
+            if(!rows)return json({code:"INVALID_DEPARTURE_BOARD",version:VERSION},502);
+            const relevant=rows.filter(item=>["S1","RE4","RE14"].includes(getDepartureLine(item)));
+            return json({status:"success",direction:travelDirection,stationId:station,departures:rows.length,relevantDepartures:relevant.length,limitReached:rows.length>=100,lines:[...new Set(relevant.map(getDepartureLine))],connections:relevant.map(item=>({line:getDepartureLine(item),stationId:item.stopExtId,date:item.date,time:item.time,rtDate:item.rtDate,rtTime:item.rtTime}))});
+          }
           const key = await tokenKey(env.RMV_ACCESS_ID);
           if (Array.isArray(original.Departure)) {
             await Promise.all(original.Departure.map(async (item,i)=>{
-              const token=await issueJourneyToken(item,key,travelDirection,station);
+              const actualStation=travelDirection==="return"?String(item.stopExtId??""):station;
+              if(travelDirection==="return"&&!["3000010","3007010"].includes(actualStation)) return;
+              const token=await issueJourneyToken(item,key,travelDirection,actualStation);
               if(token) result.Departure[i].journeyToken=token;
             }));
           }
