@@ -180,7 +180,7 @@ test('preview app is authenticated, same origin and matches frontend snapshot', 
   assert.equal(response.headers.get('Access-Control-Allow-Origin'),null);
   assert.match(response.headers.get('Content-Security-Policy'),/connect-src 'self'/);
   assert.equal(response.headers.get('Content-Security-Policy'),"default-src 'none'; script-src 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js; style-src 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css; img-src https://tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/dist/images/ data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
-  const expected=await readFile(new URL('./fixtures/preview-0.9.2-dev.4.txt',import.meta.url),'utf8');
+  const expected=await readFile(new URL('./fixtures/preview-0.9.2-dev.5.txt',import.meta.url),'utf8');
   assert.equal(await response.text(),expected);
 });
 
@@ -249,20 +249,21 @@ test('forecast opt-in and legacy protocol',async()=>{
  const original=globalThis.fetch;
  const arrival=new Date(Math.floor(Date.now()/1000)*1000+86400000).toISOString().replace('.000Z','Z');
  const path='/tomtom-route?arriveAt='+encodeURIComponent(arrival);
- let calls=0, invalid=false;
+ let calls=0, invalid=0;
  try{
  globalThis.fetch=async url=>{
  calls++;
  if(url.pathname.includes('/geocode/'))return Response.json({results:[{position:{lat:49.88,lon:8.27}}]});
  assert.equal(url.searchParams.get('arriveAt'),arrival);
- return Response.json({routes:[{summary:{travelTimeInSeconds:1200,departureTime:new Date(Date.parse(arrival)-1200000).toISOString(),arrivalTime:invalid?new Date(Date.parse(arrival)+60000).toISOString():arrival,historicTrafficTravelTimeInSeconds:1200},legs:[]}]});
+ return Response.json({routes:[{summary:{travelTimeInSeconds:1200,departureTime:new Date(Date.parse(arrival)-1200000).toISOString(),arrivalTime:invalid?new Date(Date.parse(arrival)+invalid).toISOString():arrival,historicTrafficTravelTimeInSeconds:1200},legs:[]}]});
  };
  const env={TOMTOM_API_KEY:'dummy'};
  for(const v of ['','bad','2020-01-01T00:00:00Z',new Date(Date.now()+9*86400000).toISOString().replace(/\.\d+Z$/,'Z')])assert.equal((await call('/tomtom-route?arriveAt='+encodeURIComponent(v),env)).status,400);
  assert.equal(calls,0);
  const response=await call(path,env);assert.equal(response.status,200);
- const data=await response.json();assert.equal(data.version,'0.7.4');assert.equal(data.backendRelease,'0.7.5');assert.equal(data.routingMode,'arriveAt');
- invalid=true;assert.equal((await call(path,env)).status,502);
- assert.equal((await (await call('/health')).json()).backendRelease,'0.7.5');
+ const data=await response.json();assert.equal(data.version,'0.7.4');assert.equal(data.backendRelease,'0.7.6');assert.equal(data.routingMode,'arriveAt');
+ invalid=1000;assert.equal((await call(path,env)).status,200);
+ invalid=61000;const rejected=await call(path,env);assert.equal(rejected.status,502);assert.equal((await rejected.json()).reason,'ARRIVAL_OFFSET');
+ assert.equal((await (await call('/health')).json()).backendRelease,'0.7.6');
  }finally{globalThis.fetch=original;}
 });
