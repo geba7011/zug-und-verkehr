@@ -78,3 +78,7 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 - User iPad test: default RE4 08:01 -> leave 07:35; alternative S1 08:17 -> leave 07:51 with 21 min drive and 5 min buffer; selected state confirmed. User explicitly confirmed map stays open and recommendation updates on selection.
 - Two provider timeouts at desired arrival 10:30; subsequent production 0.9.0 at 10:30 and preview at 09:30 both worked per user. Cause not confirmed; no backend logs reviewed. Track reliability and bounded retry evaluation separately, no timeout changes in this release.
 - Final version 0.9.1 prepared; final CI and preview pending. No merge or production deployment authorized by this preparation. Backend unchanged.
+
+### F30 staged upload for backend 0.7.5
+- Candidate PR9 commit a2e6ab58a9cc7a39fd7cf3758a5688b7ed537730, central CI job 160540845845 passed 64 tests, audit clean.
+- Dashboard 2026-12-26 09:59 CET confirms aa6aaad7 at 100%; ad33a5ef inactive main build. Pin upload source and worker blob; update expected active ID. No activation or merge authorized. Token validity and live provider checks pending.
