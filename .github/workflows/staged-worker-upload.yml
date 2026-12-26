@@ -11,7 +11,7 @@ on:
         default: preflight
         required: true
       confirmation:
-        description: 'For upload only: UPLOAD-0.9.4-DEV1-NO-DEPLOY'
+        description: 'For upload only: UPLOAD-0.9.4-DEV2-NO-DEPLOY'
         required: false
         type: string
 permissions:
@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   preflight:
-    if: inputs.mode == 'preflight' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/f30-upload-0.9.4-dev1')
+    if: inputs.mode == 'preflight' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     environment: staged-worker-upload
@@ -35,7 +35,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 scripts/f30-guard.py
   upload:
-    if: github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-0.9.4-DEV1-NO-DEPLOY'
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-0.9.4-DEV2-NO-DEPLOY'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: staged-worker-upload
@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: d30d7d08af06b5114e8a1098f6eab45b4c9216ab
+          ref: 374033e41f1474ba11592b742f23463dfb11b159
           path: release-source
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -55,8 +55,8 @@ jobs:
       - name: Verify tested source
         working-directory: release-source
         run: |
-          test "$(git rev-parse HEAD)" = d30d7d08af06b5114e8a1098f6eab45b4c9216ab
-          test "$(git hash-object worker/worker.js)" = f4f24f453a619c87177ca5b23ce7abc3a1a0ec0f
+          test "$(git rev-parse HEAD)" = 374033e41f1474ba11592b742f23463dfb11b159
+          test "$(git hash-object worker/worker.js)" = 0cf4377a957f5a453894a2c4fea1f8e3eaff5cd7
           node --test worker/worker.test.mjs
           node --test tests/frontend.test.mjs
       - name: Install locked Wrangler
