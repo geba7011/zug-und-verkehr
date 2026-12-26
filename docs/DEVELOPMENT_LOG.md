@@ -82,3 +82,7 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 ### F30 staged upload for backend 0.7.5
 - Candidate PR9 commit a2e6ab58a9cc7a39fd7cf3758a5688b7ed537730, central CI job 160540845845 passed 64 tests, audit clean.
 - Dashboard 2026-12-26 09:59 CET confirms aa6aaad7 at 100%; ad33a5ef inactive main build. Pin upload source and worker blob; update expected active ID. No activation or merge authorized. Token validity and live provider checks pending.
+
+
+## 2026-12-26 — 0.9.3-dev.1 Pendler-Cockpit
+User GO: UX01–UX12, prominent departure, timeline, journey duration, arrival reserve, collapsible alternatives, selection synchronization, day-of-travel countdown, urgency, freshness, responsive layout, map preservation, fail-closed warnings. Frontend only; no merge or backend change. Countdown freshness threshold 5 minutes provisional; test and review pending. PWA deferred to 0.9.4.
