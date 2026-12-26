@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 9d4e62303b0e15a68c743cdcbf49225834fe9832
+          ref: 72155aba501d976bd472a125a62df04b35cba490
           path: release-source
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -55,8 +55,8 @@ jobs:
       - name: Verify tested source
         working-directory: release-source
         run: |
-          test "$(git rev-parse HEAD)" = 9d4e62303b0e15a68c743cdcbf49225834fe9832
-          test "$(git hash-object worker/worker.js)" = a08deada98eaaa393d33050787b7519d4b909037
+          test "$(git rev-parse HEAD)" = 72155aba501d976bd472a125a62df04b35cba490
+          test "$(git hash-object worker/worker.js)" = 25d3a25d5695a503d06ff43750408fd5aa522798
           node --test worker/worker.test.mjs
           node --test tests/frontend.test.mjs
       - name: Install locked Wrangler
