@@ -94,3 +94,21 @@ User GO: separate duration and arrival reserve into responsive metric tiles, ret
 
 ## 0.9.3 release preparation — 2026-12-26
 Accepted preview commit 55b39c4, CI and Pages PASS. T01–T04 PASS (screenshots, selected S1 and RE4, 5/15 min buffer); T05 PASS by user confirmation; T07 visible iPhone and iPad landscape layout PASS. T06 partial: automated countdown tests pass, pre-travel message confirmed, actual travel-day countdown and browser warning/expiry states outstanding. See PR18 comment 8098611476 for evidence and limitations. Final version label only changed in index.html. No backend changes, no merge authorized. Final CI and explicit production decision pending. Previous 0.9.2 release: PR17 merged e39c615, Pages success; backend 0.7.6 activated version 0e8c9a0d per earlier dashboard evidence; current deployment not independently reverified. Obsolete PR cleanup and temporary token revocation not confirmed.
+
+## 0.9.4 — Rückfahrtintegration (2026-12-26)
+User GO: R01–R13 as agreed, direction toggle, now-home and planned return, earliest predicted home arrival, alternative selection, route map, countdown, independent settings, preserve outbound. Provisional defaults Frankfurt access 10 min, Hochheim transfer 5 min. U5 integration backlog B01 only; later replace access buffer with transit itinerary and connection validation. No new provider planned; RMV U5 live coverage and quota not verified. Architecture review before implementation: verify reverse station IDs including Hbf tief, signed journey direction, departure-based reverse TomTom routing, time validation and forecast completeness. Preserve existing endpoint defaults and production 0.9.3/backend 0.7.6. PWA moved to 0.9.5. No deployment or merge authorized. 0.9.3 production evidence PR18 comment 8098778994; live countdown outstanding.
+
+
+### 2026-12-26 — F46 return diagnostics and candidate integrity (dev.2)
+- D01/D02 live one-minute boards returned the same six journey references across Frankfurt main/deep stations; actual stopExtId differed from queried station for some entries. No S1/RE4/RE14 in these samples. Root cause of full return failure not yet proven.
+- Return tokens now bind actual allowed boarding stop; frontend uses that stop and deduplicates before detail cap. Both board queries retained pending coverage proof. Board count >=100 and malformed boards fail closed.
+- summary=true provides compact diagnostics; failure UI includes candidate/duplicate/detail/forecast counts. Provider-side product filtering remains open.
+- Frontend 0.9.4-dev.2, backend 0.7.7-dev.2, wire 0.7.4. Preview snapshot synchronized. Added backend and frontend regression cases; CI and live acceptance pending. NO-GO for merge or production activation.
+
+
+### F47 — dev.3
+Live dev.2 T04 failed both board calls; compact summary on 28 Dec 21:00 returned 102 raw, 2 S1, cap true. Exact full-call failure unknown. Added compact signed relevant-only return boards, raw cap metadata, 30-minute windows per station with bounded recursive splitting down to 7/8 minutes, station-specific errors and regression tests. Provider-side product mask not verified or enabled. Existing outbound unchanged except compatible release label. CI and live acceptance pending; no merge or upload.
+
+
+### F48 — dev.4
+Dev.3 preview 503b4894: T03 success 20:12 S1, home 21:06; six boards 517 raw/14 relevant/7 duplicates. T04 planned 28 Dec 21:12 home 22:06; T05 15 min transition car 21:55 home 22:16; T06 alternative 20:42 home 21:35. T07 map direction correct but 21 min vs card 20 min; both used ceil, root cause not established. Dev.4 shared route presentation, reset map metadata, guard stale tile callbacks, highlight selected alternative, Hochheim marker, future countdown and access cutoff also for planned trips. Unit tests added; actual DOM switching and live regression still pending. No production activation.

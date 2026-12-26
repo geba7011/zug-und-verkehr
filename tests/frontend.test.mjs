@@ -7,7 +7,7 @@ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
 const nodes=new Map();
 const context=vm.createContext({document:{getElementById:id=>{if(!nodes.has(id))nodes.set(id,{...node});return nodes.get(id);}},localStorage:{getItem:()=>null},location:{hostname:'localhost'},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer,forecastArrival,applyForecast,forecastChoice,forecastRequest,countdownState};})();"),context);
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer,forecastArrival,applyForecast,forecastChoice,forecastRequest,countdownState,assessReturn,applyReturnForecast,bounded,selectReturnCandidates,returnWindows,loadReturnBoard,returnCountdownState,returnSelection,routeDriveMinutes};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -98,3 +98,30 @@ test("cockpit timeline and arrival reserve",()=>{const j=applyForecast(forecastJ
 test("cockpit recommendation prepended before details",()=>assert.match(script,/html = `<div id="departure-recommendation"[\s\S]*?\+ html;/));
 
 test("cockpit highlights selected rail journey and platforms",()=>{const j=run(journey(),"07:00");j.displayNumber="RE4";j.departure.platform="2";j.arrival.platform="1";const h=context.logic.renderDeparture(j,{},21,stamp("07:00"));assert.match(h,/class="rail-highlight"/);assert.match(h,/RE4/);assert.match(h,/Gleis 2/);assert.match(h,/Gleis 1/);assert.match(h,/22 Min. Zugfahrt/);});
+
+const back=context.logic.assessReturn,backForecast=context.logic.applyReturnForecast;
+const returnJourney=()=>({line:"RE4",routeValidation:{hochheimFoundAfterFrankfurt:true},departure:event("17:00"),arrival:event("17:23")});
+test("return journey direction and earliest departure",()=>{assert.equal(back(returnJourney(),stamp("16:55"),stamp("16:45"))._arr,stamp("17:23"));assert.equal(back(journey(),stamp("07:00"),stamp("06:00")),null);assert.equal(back(returnJourney(),stamp("17:01"),stamp("16:45")),null);});
+test("return cancellation and boarding restrictions",()=>{for(const flags of [{explicitlyUnavailable:true},{boardingAllowed:false},{alightingAllowed:false},{cancellation:{arrivalCancelled:true}}])assert.equal(back({...returnJourney(),...flags},stamp("16:55"),stamp("16:45")),null);});
+test("return delay does not extend boarding cutoff",()=>{const j=returnJourney();j.departure.actual="17:10";assert.equal(back(j,stamp("17:01"),stamp("16:45")),null);});
+test("return missing arrival date rejected",()=>{const j=returnJourney();delete j.arrival.actualDate;assert.equal(back(j,stamp("16:55"),stamp("16:45")),null);});
+const returnData=()=>({backendRelease:"0.7.7-dev.4",direction:"return",routingMode:"departAt",requestedDeparture:new Date(stamp("17:28")).toISOString(),route:{departureTime:new Date(stamp("17:28")).toISOString(),arrivalTime:new Date(stamp("17:50")).toISOString(),travelTimeSeconds:1320}});
+test("return forecast computes home arrival",()=>assert.equal(backForecast(returnJourney(),returnData(),stamp("17:28"))._home,stamp("17:50")));
+test("return forecast rounds conservatively",()=>{const d=returnData();d.route.arrivalTime=new Date(stamp("17:50")+1000).toISOString();assert.equal(backForecast(returnJourney(),d,stamp("17:28"))._home,stamp("17:51"));});
+test("return forecast rejects wrong direction or requested departure",()=>{for(const d of [{...returnData(),direction:"outbound"},{...returnData(),requestedDeparture:new Date(stamp("17:29")).toISOString()}])assert.throws(()=>backForecast(returnJourney(),d,stamp("17:28")));});
+test("return forecast rejects inconsistent duration",()=>{const d=returnData();d.route.travelTimeSeconds=1000;assert.throws(()=>backForecast(returnJourney(),d,stamp("17:28")));});
+test("return settings bounds",()=>{assert.equal(context.logic.bounded("",0,60,10),10);assert.equal(context.logic.bounded("0",0,60,10),0);assert.equal(context.logic.bounded("31",5,30,5),5);});
+test("outbound accepts new backend release",()=>{const d=forecastData();d.backendRelease="0.7.7-dev.4";assert.ok(applyForecast(forecastJourney(),d,stamp("07:54"),stamp("07:00"))._forecast);});
+
+const returnSelect=context.logic.selectReturnCandidates;
+const returnItem=(ref,extra={})=>item("17:00",{stopExtId:"3007010",JourneyDetailRef:{ref},...extra});
+const board=(rows,station="3000010")=>({station,data:{result:{Departure:rows}}});
+test("F46 duplicate boards do not exhaust detail cap",()=>{const rows=Array.from({length:15},(_,i)=>returnItem("ref"+i));const r=returnSelect([board(rows),board(rows,"3007010")],stamp("16:55"));assert.equal(r.candidates.length,15);assert.equal(r.duplicates,15);assert.equal(r.incomplete,false);assert.equal(r.candidates[0].station,"3007010");});
+test("F46 distinct references and boarding stops retained",()=>{const r=returnSelect([board([returnItem("a"),returnItem("b"),returnItem("a",{stopExtId:"3000010"})])],stamp("16:55"));assert.equal(r.candidates.length,3);});
+test("F46 capped or malformed board fails closed",()=>{for(const b of [board(Array.from({length:100},()=>returnItem("a"))),board(null),board([returnItem("a",{stopExtId:"unknown"})])])assert.equal(returnSelect([b],stamp("16:55")).incomplete,true);});
+
+test("F47 windows cover 90 minutes per station",()=>{const w=context.logic.returnWindows(stamp("21:00"));assert.equal(w.length,6);assert.equal(w.reduce((n,x)=>n+x.duration,0),180);});
+test("F47 capped board subdivides and preserves station errors",async()=>{const w=context.logic.returnWindows(stamp("21:00"))[0];const calls=[];const rows=await context.logic.loadReturnBoard(w,Infinity,async(p,q)=>{calls.push(q.duration);if(q.duration===30)return {backendRelease:"0.7.7-dev.4",rawCount:102,limitReached:true,result:{Departure:[]}};return {backendRelease:"0.7.7-dev.4",rawCount:2,limitReached:false,result:{Departure:[]}};});assert.equal(calls.join(","),"30,15,15");assert.equal(rows.length,2);const fail=await context.logic.loadReturnBoard(w,Infinity,async()=>{throw Error("HTTP 502");});assert.equal(fail[0].station,w.station);assert.equal(fail[0]._error,"HTTP 502");});
+
+test("F48 future return countdown and access cutoff",()=>{const j={_dep:stamp("21:12"),_cutoff:stamp("21:12")};const f=context.logic.returnCountdownState;assert.equal(f(j,10,false,stamp("20:00"),t("2026-12-26","20:00")).state,"future");assert.equal(f(j,10,false,stamp("20:00"),stamp("21:02")).state,"expired");assert.match(f(j,10,true,stamp("20:55"),stamp("20:55")).label,/7 Min/);});
+test("F48 selection uses same route for card and map",()=>{const j={line:"S1",_dep:stamp("21:12"),_arr:stamp("21:40"),_carStart:stamp("21:45"),_home:stamp("22:06"),departure:{},arrival:{},_route:{travelTimeSeconds:1201}};const a=context.logic.returnSelection(j);assert.equal(a.route,j._route);assert.match(a.html,/Autofahrt ca. 21 Min/);const b=context.logic.returnSelection({...j,_route:{travelTimeSeconds:1199},_home:stamp("22:05")});assert.match(b.html,/Autofahrt ca. 20 Min/);assert.equal(context.logic.routeDriveMinutes(b.route),20);assert.match(b.html,/22:05 Uhr/);});
