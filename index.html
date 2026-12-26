@@ -78,6 +78,8 @@ button:disabled { opacity:.6; cursor:wait; }
   margin-top:12px; padding:17px; border:1px solid var(--border);
   border-radius:var(--radius); background:#f5f8fa;
 }
+.journey-select { margin-top:12px; min-height:44px; }
+.journey-select[aria-pressed="true"] { background:var(--green); }
 .card.best { border:2px solid var(--green); background:var(--green-bg); }
 .tag {
   display:inline-block; margin-bottom:8px; padding:4px 9px;
@@ -165,7 +167,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.9.0";
+const APP_VERSION = "0.9.1-dev.1";
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
 const HOCHHEIM_BUFFER_MINUTES = 5;
@@ -331,7 +333,38 @@ async function mapWithLimit(items,limit,mapper) {
   return results;
 }
 
-function renderJourney(journey,isBest) {
+function selectableJourney(j,now){
+  return Number.isFinite(j?._leave) && j._leave>=now;
+}
+function renderDeparture(best,route,driveMinutes,now=Date.now()){
+  if(!selectableJourney(best,now))return '<div class="warn">Abfahrt nicht mehr erreichbar. Bitte Verbindungen erneut prüfen.</div>';
+  const trainDeparture=best.departure?.actual || best.departure?.scheduled;
+        const leaveHome = new Date(best._leave);
+        const trafficDelay = route.trafficDelaySeconds == null ? "nicht verfügbar" : Math.round(Number(route.trafficDelaySeconds)/60)+" Minuten";
+
+        const trafficNote = route.liveTrafficTravelTimeSeconds == null
+          ? "TomTom lieferte keine separate Live-Verkehrszeit; verwendet wird die berechnete Routenfahrzeit."
+          : "TomTom-Verkehrsdaten wurden bei der Routenberechnung berücksichtigt.";
+
+        return `
+          <section class="card best">
+            <span class="tag">🚗 Empfohlene Abfahrt von zu Hause</span>
+            <div class="time">
+              ${esc(leaveHome.toLocaleString("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))} Uhr
+            </div>
+            <div class="detail">
+              Für ${esc(best.displayNumber || best.line)} ab Hochheim um
+              ${esc(trainDeparture)} Uhr.<br>
+              Autofahrt: ca. ${driveMinutes} Minuten · Gesamtpuffer in Hochheim:
+              ${HOCHHEIM_BUFFER_MINUTES} Minuten.<br>
+              Strecke: ${(Number(route.distanceMeters || 0)/1000).toFixed(1).replace(".",",")} km
+              · TomTom-Verkehrsverzögerung: ${esc(trafficDelay)}.<br>
+              ${esc(trafficNote)}
+            </div>
+          </section>`;
+
+}
+function renderJourney(journey,isBest,index=null) {
   const dep = journey.departure || {};
   const arr = journey.arrival || {};
   const disruptions = journey.disruptions || [];
@@ -371,6 +404,7 @@ function renderJourney(journey,isBest) {
         ? '<div class="detail good">✓ Fahrtverlauf über Hochheim nach Frankfurt bestätigt</div>'
         : ""}
       ${disruptionHtml}
+      ${index===null?"":`<button type="button" class="journey-select" data-journey-index="${index}" aria-pressed="${isBest}">${isBest?"Ausgewählt":"Verbindung auswählen"}</button>`}
     </article>`;
 }
 
@@ -551,36 +585,14 @@ async function checkConnection() {
         </div>`;
 
       unique.slice(0,5).forEach((j,i) => {
-        html += renderJourney(j,i===0 && driveMinutes!==null && !incomplete);
+        html += renderJourney(j,i===0 && driveMinutes!==null && !incomplete,driveMinutes!==null && !incomplete?i:null);
       });
 
       const best = unique[0];
       const trainDeparture = best.departure?.actual || best.departure?.scheduled;
 
       if (trainDeparture && best._leave!==null && !incomplete) {
-        const leaveHome = new Date(best._leave);
-        const trafficDelay = route.trafficDelaySeconds == null ? "nicht verfügbar" : Math.round(Number(route.trafficDelaySeconds)/60)+" Minuten";
-
-        const trafficNote = route.liveTrafficTravelTimeSeconds == null
-          ? "TomTom lieferte keine separate Live-Verkehrszeit; verwendet wird die berechnete Routenfahrzeit."
-          : "TomTom-Verkehrsdaten wurden bei der Routenberechnung berücksichtigt.";
-
-        html += `
-          <section class="card best">
-            <span class="tag">🚗 Empfohlene Abfahrt von zu Hause</span>
-            <div class="time">
-              ${esc(leaveHome.toLocaleString("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))} Uhr
-            </div>
-            <div class="detail">
-              Für ${esc(best.displayNumber || best.line)} ab Hochheim um
-              ${esc(trainDeparture)} Uhr.<br>
-              Autofahrt: ca. ${driveMinutes} Minuten · Gesamtpuffer in Hochheim:
-              ${HOCHHEIM_BUFFER_MINUTES} Minuten.<br>
-              Strecke: ${(Number(route.distanceMeters || 0)/1000).toFixed(1).replace(".",",")} km
-              · TomTom-Verkehrsverzögerung: ${esc(trafficDelay)}.<br>
-              ${esc(trafficNote)}
-            </div>
-          </section>`;
+        html += `<div id="departure-recommendation" aria-live="polite">${renderDeparture(best,route,driveMinutes)}</div>`;
         html += `<details class="card map-panel" id="route-map-panel"><summary>Autoroute auf der Karte anzeigen</summary><p class="small" id="route-map-note">Routendaten: TomTom. Beim Öffnen werden externe Kartendienste geladen.</p><p id="route-map-summary"></p><div id="route-map" aria-label="Autoroute nach Hochheim"></div><p class="small" id="route-map-traffic"></p><button type="button" id="route-map-reset" disabled>Kartenausschnitt zurücksetzen</button></details>`;
       }
     }
@@ -595,6 +607,17 @@ async function checkConnection() {
       </p>`;
 
     statusBox.innerHTML = html;
+    const recommendation=document.getElementById("departure-recommendation");
+    if(recommendation){
+      const buttons=Array.from(statusBox.querySelectorAll(".journey-select"));
+      buttons.forEach(button=>button.addEventListener("click",()=>{
+        const index=Number(button.dataset.journeyIndex);
+        const chosen=unique.slice(0,5)[index];
+        if(!chosen)return;
+        buttons.forEach(b=>{const active=b===button;b.setAttribute("aria-pressed",String(active));b.textContent=active?"Ausgewählt":"Verbindung auswählen";b.closest("article").classList.toggle("best",active);});
+        recommendation.innerHTML=renderDeparture(chosen,route,driveMinutes);
+      }));
+    }
     try { attachRouteMap(route); } catch (_) { /* Karte ist optional. */ }
 
   } catch(error) {
