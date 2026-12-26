@@ -309,7 +309,7 @@ async function getJson(path,params,deadline=Date.now()+TOTAL_TIMEOUT_MS) {
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),remaining);
   try{
-   const response=await fetch(url.toString(),{signal:controller.signal,cache:"no-store",credentials:"include"});
+   const response=await fetch(url.toString(),{signal:controller.signal,cache:"no-store",credentials:"same-origin"});
    const data=await response.json();
    if(!response.ok)throw new Error(data.code==="UPSTREAM_TIMEOUT"?"Zeitlimit beim Datenanbieter":data.code==="INVALID_JOURNEY_TOKEN"?"Fahrtreferenz ungültig oder abgelaufen":"HTTP "+response.status);
    if(data.version!==BACKEND_VERSION)throw new Error("Backend-Version nicht kompatibel");
@@ -601,7 +601,7 @@ async function checkConnection() {
       const arrival=forecastArrival(j,buffer);
       if(arrival<=Date.now())return {...j,_reachable:false};
       try{
-        if(!forecastCache.has(arrival))forecastCache.set(arrival,getJson("/tomtom-route",{arriveAt:new Date(arrival).toISOString()},deadline));
+        if(!forecastCache.has(arrival))forecastCache.set(arrival,getJson("/tomtom-route",{arriveAt:new Date(arrival).toISOString().replace(".000Z","Z")},deadline));
         return applyForecast(j,await forecastCache.get(arrival),arrival,Date.now());
       }catch(_){return {...j,_forecastFailed:true,_leave:null};}
     });
@@ -627,7 +627,7 @@ async function checkConnection() {
     if (!unique.length) {
       html += `
         <div class="warn">
-          ${incomplete ? "Keine Verbindung konnte abschließend bestätigt werden. Bitte erneut prüfen." : "Keine passende Verbindung im geprüften Zeitraum gefunden. Bitte prüfe eine andere Ankunftszeit."}
+          ${incomplete ? "Keine Verbindung konnte abschließend bestätigt werden. Bitte erneut prüfen." : "Keine erreichbare Verbindung unter den geprüften Kandidaten gefunden. Weitere Kandidaten können ungeprüft sein."}
         </div>`;
     } else {
       html += `
@@ -648,12 +648,12 @@ async function checkConnection() {
       }
     }
 
-    if (driveMinutes===null) html += '<div class="warn">Keine gültige Autofahrzeit. Zugliste ohne bestätigte Erreichbarkeit; keine Abfahrtsempfehlung.</div>';
+    if (driveMinutes===null && !unique.some(j=>j._forecast)) html += '<div class="warn">Keine gültige Autofahrzeit. Zugliste ohne bestätigte Erreichbarkeit; keine Abfahrtsempfehlung.</div>';
     html += `
       <p class="small section">
         Version ${APP_VERSION} · Datenquelle: RMV · Abruf:
         ${esc(new Date().toLocaleTimeString("de-DE"))}<br>
-        TomTom-Routenfahrzeit: ${driveMinutes===null ? "nicht verfügbar" : driveMinutes+" Minuten"}.
+        Aktuelle TomTom-Referenzfahrzeit: ${driveMinutes===null ? "nicht verfügbar" : driveMinutes+" Minuten"}.
         Die Verkehrslage kann sich bis zur Abfahrt ändern.
       </p>`;
 
