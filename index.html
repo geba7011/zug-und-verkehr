@@ -168,9 +168,9 @@ button:disabled { opacity:.6; cursor:wait; }
 (() => {
 "use strict";
 
-const API_BASE = location.hostname.endsWith(".zug-verkehr-preview.pages.dev") ? "https://e599a2ec-zug-verkehr-api.77versichert-drehung.workers.dev" : "https://zug-verkehr-api.77versichert-drehung.workers.dev";
+const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.9.2-dev.2";
+const APP_VERSION = "0.9.2-dev.3";
 const FORECAST_LIMIT=5;
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
@@ -606,7 +606,8 @@ async function checkConnection() {
       }catch(_){return {...j,_forecastFailed:true,_leave:null};}
     });
     const forecastFailed=planned.some(j=>j._forecastFailed||j._error);
-    const untested=Math.max(0,unique.length-FORECAST_LIMIT);
+    const confirmedCount=unique.length;
+    const untested=Math.max(0,confirmedCount-FORECAST_LIMIT);
     const displayed=planned.filter(j=>!j._error&&j._reachable!==false);
     const recommendationAllowed=!incomplete&&!forecastFailed;
     unique.splice(0,unique.length,...displayed);
@@ -632,7 +633,7 @@ async function checkConnection() {
     } else {
       html += `
         <div class="result-count">
-          ${Math.min(5,unique.length)} von ${unique.length} bestätigten Verbindung(en) angezeigt.
+          ${confirmedCount} bestätigte Zugverbindungen; ${unique.length} nach individueller Prognoseprüfung angezeigt.
         </div>`;
 
       unique.slice(0,5).forEach((j,i) => {
