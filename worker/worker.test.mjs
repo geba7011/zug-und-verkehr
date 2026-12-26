@@ -241,6 +241,11 @@ test('integration runner is preview-only, authenticated and syntactically valid'
  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
  const vm=await import('node:vm');
  new vm.Script(script);
+ const health=await (await call('/health')).json();
+ assert.ok(script.includes('const EXPECTED_BACKEND_RELEASE='+JSON.stringify(health.backendRelease)+';'));
+ assert.ok(script.includes('r.data.backendRelease===EXPECTED_BACKEND_RELEASE'));
+ assert.ok(script.includes('backendRelease:r.data.backendRelease||null'));
+ assert.ok(!script.includes('__EXPECTED_BACKEND_RELEASE__'));
  assert.ok(script.includes('params.set("journeyToken",candidate.journeyToken)'));
  assert.equal((await worker.fetch(new Request(host+'/tests',{headers,method:'POST'}),env)).status,404);
 });
