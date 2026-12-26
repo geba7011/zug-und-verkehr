@@ -7,7 +7,7 @@ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
 const nodes=new Map();
 const context=vm.createContext({document:{getElementById:id=>{if(!nodes.has(id))nodes.set(id,{...node});return nodes.get(id);}},localStorage:{getItem:()=>null},location:{hostname:'localhost'},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer,forecastArrival,applyForecast,forecastChoice,forecastRequest};})();"),context);
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer,forecastArrival,applyForecast,forecastChoice,forecastRequest,countdownState};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -86,3 +86,13 @@ test("forecast rejects legacy response",()=>{const d=forecastData();delete d.bac
 test("partial forecast failure preserves valid choice",()=>{const j={_forecast:true,_leave:stamp("07:28")};assert.equal(context.logic.forecastChoice([{_forecastFailed:true},j],false,stamp("07:00")),1);assert.equal(context.logic.forecastChoice([j],true,stamp("07:00")),-1);assert.equal(context.logic.forecastChoice([j],false,stamp("07:29")),-1);});
 test("temporary forecast failure retries once",async()=>{let n=0;assert.equal(await context.logic.forecastRequest(async()=>{if(++n===1)throw Error("HTTP 503");return 42;},10000,()=>0),42);assert.equal(n,2);});
 test("invalid forecast does not retry",async()=>{let n=0;await assert.rejects(context.logic.forecastRequest(async()=>{n++;throw Error("HTTP 400");},10000,()=>0));assert.equal(n,1);});
+
+const countdown=context.logic.countdownState;
+test("cockpit countdown only on departure day",()=>assert.equal(countdown(stamp("07:30"),t("2026-12-27","07:00"),0).state,"future"));
+test("cockpit countdown normal above fifteen minutes",()=>assert.equal(countdown(stamp("07:30"),stamp("07:14"),stamp("07:14")).state,"normal"));
+test("cockpit countdown fifteen minute boundary",()=>assert.equal(countdown(stamp("07:30"),stamp("07:15"),stamp("07:15")).state,"soon"));
+test("cockpit countdown five minute boundary",()=>assert.equal(countdown(stamp("07:30"),stamp("07:25"),stamp("07:25")).state,"urgent"));
+test("cockpit countdown expires at departure",()=>assert.equal(countdown(stamp("07:30"),stamp("07:30"),stamp("07:25")).state,"expired"));
+test("cockpit stale forecast warning",()=>assert.match(countdown(stamp("07:30"),stamp("07:20"),stamp("07:14")).label,/älter als 5 Min/));
+test("cockpit timeline and arrival reserve",()=>{const j=applyForecast(forecastJourney(),forecastData(),stamp("07:54"),stamp("07:00"));const h=context.logic.renderDeparture(j,j._route,26,stamp("07:00"),7,stamp("08:30"));assert.match(h,/07:28 Uhr/);assert.match(h,/07:54/);assert.match(h,/08:23/);assert.match(h,/Gesamtreisezeit: 55 Min/);assert.match(h,/Ankunftsreserve: 7 Min/);});
+test("cockpit recommendation prepended before details",()=>assert.match(script,/html = `<div id="departure-recommendation"[\s\S]*?\+ html;/));
