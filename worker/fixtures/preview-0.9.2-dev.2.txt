@@ -1,0 +1,692 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10243a">
+<title>Georgs Pendel-Check</title>
+<style>
+:root {
+  --navy:#10243a; --blue:#1769aa; --blue-light:#eaf2f9;
+  --background:#f3f6f9; --surface:#fff; --text:#17283a;
+  --muted:#607184; --border:#dce4eb; --green:#23834a;
+  --green-bg:#edf8f0; --yellow-bg:#fff4dc;
+  --yellow-text:#805600; --red-bg:#fff0f0; --radius:18px;
+}
+* { box-sizing:border-box; }
+body {
+  margin:0; padding:20px;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  background:var(--background); color:var(--text); line-height:1.45;
+}
+main {
+  width:100%; max-width:760px; margin:12px auto;
+  padding:clamp(18px,3vw,30px); background:var(--surface);
+  border:1px solid #e8edf2; border-radius:24px;
+  box-shadow:0 8px 30px rgba(16,36,58,.07);
+}
+.header { margin-bottom:22px; }
+.header h1 { margin:0; font-size:clamp(25px,4vw,32px); letter-spacing:-.6px; }
+.header p { margin:5px 0 0; color:var(--muted); font-size:14px; }
+.header .personal { margin-top:3px; color:var(--blue); font-size:17px; font-weight:700; }
+.route {
+  display:grid; grid-template-columns:1fr; gap:9px;
+  padding:17px 19px; background:var(--blue-light); border-radius:var(--radius);
+}
+.route-stop { display:flex; align-items:center; gap:12px; font-size:16px; font-weight:650; }
+.route-icon { width:27px; text-align:center; font-size:20px; flex-shrink:0; }
+.route-connector {
+  margin-left:8px; padding-left:19px; border-left:2px solid #b9cddd;
+  min-height:17px; color:var(--muted); font-size:12px;
+  display:flex; align-items:center;
+}
+.settings {
+  margin-top:17px; padding:18px; background:#f5f8fa;
+  border:1px solid #edf1f4; border-radius:var(--radius);
+}
+.settings label { display:block; margin-bottom:10px; font-size:16px; font-weight:700; }
+.time-wrap {
+  display:flex; align-items:center; justify-content:center;
+  min-height:62px; padding:5px 12px; background:white;
+  border:1px solid #cbd6df; border-radius:12px;
+}
+input[type="time"] {
+  width:100%; max-width:190px; padding:5px; border:0; outline:none;
+  background:transparent; color:var(--text); font-family:inherit;
+  font-size:28px; font-weight:650; text-align:center;
+}
+.days { margin-top:10px; color:var(--muted); font-size:13px; }
+.buffer-settings { flex:1; }
+.buffer-settings label { font-weight:700; }
+.buffer-settings input { display:block; width:100%; min-height:44px; accent-color:var(--blue); }
+.reserve {
+  display:flex; align-items:center; gap:8px; margin:15px 2px;
+  color:var(--muted); font-size:13px;
+}
+button {
+  width:100%; min-height:54px; padding:14px 18px; border:0;
+  border-radius:13px; background:var(--blue); color:white;
+  font-family:inherit; font-size:16px; font-weight:700; cursor:pointer;
+  transition:background .15s,transform .15s;
+}
+button:active { transform:scale(.99); }
+button:hover { background:#12588f; }
+button:disabled { opacity:.6; cursor:wait; }
+.results { margin-top:25px; }
+.results h2 { margin:0 0 12px; font-size:21px; letter-spacing:-.3px; }
+.result-meta { margin-bottom:16px; color:var(--muted); font-size:13px; line-height:1.65; }
+.result-count { margin:12px 0; color:var(--green); font-weight:750; }
+.card {
+  margin-top:12px; padding:17px; border:1px solid var(--border);
+  border-radius:var(--radius); background:#f5f8fa;
+}
+.journey-select { margin-top:12px; min-height:44px; }
+.journey-select[aria-pressed="true"] { background:var(--green); }
+.card.best { border:2px solid var(--green); background:var(--green-bg); }
+.tag {
+  display:inline-block; margin-bottom:8px; padding:4px 9px;
+  border-radius:7px; background:#e1eee5; color:#23643a;
+  font-size:12px; font-weight:700;
+}
+.line { font-size:19px; font-weight:800; }
+.operator { color:var(--muted); font-size:13px; font-weight:600; }
+.times { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:15px 0; }
+.times > div:last-child { text-align:right; }
+.station { color:var(--muted); font-size:13px; }
+.time { margin:2px 0; font-size:25px; font-weight:800; font-variant-numeric:tabular-nums; }
+.platform { color:var(--muted); font-size:12px; }
+.detail { color:var(--muted); font-size:12px; line-height:1.6; }
+.good { color:#23643a; }
+.warn {
+  margin-top:11px; padding:12px; border-radius:11px;
+  background:var(--yellow-bg); color:var(--yellow-text);
+  font-size:13px; line-height:1.5;
+}
+.bad {
+  margin-top:12px; padding:13px; border-radius:11px;
+  background:var(--red-bg); color:#8a2525; font-size:14px;
+}
+.small { color:var(--muted); font-size:12px; line-height:1.6; }
+.section { margin-top:20px; }
+@media (min-width:650px) {
+  .route { grid-template-columns:1fr 1fr 1fr; align-items:center; gap:10px; }
+  .route-connector { display:none; }
+  .route-stop { font-size:14px; }
+}
+@media (max-width:480px) {
+  body { padding:10px; }
+  main { margin:4px auto; padding:17px; border-radius:19px; }
+  .route { padding:14px; }
+  .settings { padding:15px; }
+  .time { font-size:23px; }
+}
+#route-map { height:clamp(280px,48vh,480px); max-height:60vh; margin-top:12px; border-radius:12px; }
+.map-panel summary { cursor:pointer; font-weight:700; }
+.map-panel button { width:auto; min-height:44px; margin-top:8px; }
+.leaflet-container { z-index:0; }
+</style>
+</head>
+<body>
+<main>
+  <header class="header">
+    <h1>🚆 Zug & Verkehr</h1>
+    <p class="personal">Georgs Pendel-Check</p>
+    <p>Dein persönlicher Weg von Mommenheim nach Frankfurt</p>
+  </header>
+
+  <section class="route">
+    <div class="route-stop"><span class="route-icon">🏠</span><span>Mommenheim</span></div>
+    <div class="route-connector">↓ Anfahrt zum Bahnhof</div>
+    <div class="route-stop"><span class="route-icon">🚉</span><span>Hochheim (Main)</span></div>
+    <div class="route-connector">↓ Zugverbindung</div>
+    <div class="route-stop"><span class="route-icon">🏙️</span><span>Frankfurt Hbf</span></div>
+  </section>
+
+  <section class="settings">
+    <label for="arrival">Gewünschte Ankunft in Frankfurt</label>
+    <div class="time-wrap">
+      <input type="time" id="arrival" value="08:30">
+    </div>
+    <div class="days">📅 Reisetage: Montag bis Freitag</div>
+  </section>
+
+  <div class="reserve">
+    <span>⏱️</span>
+    <div class="buffer-settings"><label for="stationBuffer">Gesamtpuffer in Hochheim: <output id="bufferValue">5</output> Minuten</label><input id="stationBuffer" type="range" min="5" max="30" step="1" value="5"><div>Parkplatzsuche, Fußweg zum Bahnsteig und Reserve</div></div>
+  </div>
+
+  <button id="checkButton" type="button">Verbindung jetzt prüfen</button>
+
+  <section id="status" class="results">
+    <h2>🚉 Deine Zugverbindungen</h2>
+    <p class="small">Bereit für deinen Pendel-Check.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+"use strict";
+
+const API_BASE = location.origin;
+// Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
+const APP_VERSION = "0.9.2-dev.2";
+const FORECAST_LIMIT=5;
+const BACKEND_VERSION = "0.7.4";
+const TOTAL_TIMEOUT_MS = 30000;
+const HOCHHEIM_BUFFER_MINUTES = 5;
+const SEARCH_WINDOW_MINUTES = 180;
+const LINES = new Set(["S1","RE4","RE14"]);
+const MAX_DETAIL_REQUESTS = 24;
+
+const arrivalInput = document.getElementById("arrival");
+const statusBox = document.getElementById("status");
+const checkButton = document.getElementById("checkButton");
+
+const bufferInput=document.getElementById("stationBuffer");
+const bufferValue=document.getElementById("bufferValue");
+function normalizeBuffer(value){const n=Number(value);return Number.isInteger(n)&&n>=5&&n<=30?n:5;}
+let savedBuffer=5;
+try { savedBuffer=normalizeBuffer(localStorage.getItem("stationBuffer")); } catch (_) {}
+bufferInput.value=String(savedBuffer);
+bufferValue.textContent=String(savedBuffer);
+bufferInput.addEventListener("input",()=>{bufferValue.textContent=String(normalizeBuffer(bufferInput.value));});
+bufferInput.addEventListener("change",()=>{
+  const value=normalizeBuffer(bufferInput.value);
+  try {localStorage.setItem("stationBuffer",String(value));} catch (_) {}
+  clearRouteMap();
+  statusBox.innerHTML='<p class="small">Bahnhofspuffer geändert. Bitte Verbindungen erneut prüfen.</p>';
+  checkConnection();
+});
+const savedTime = localStorage.getItem("arrivalTime");
+if (savedTime) arrivalInput.value = savedTime;
+
+arrivalInput.addEventListener("change", () => {
+  localStorage.setItem("arrivalTime",arrivalInput.value);
+});
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g,c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+  })[c]);
+}
+
+function berlinParts(date) {
+  const parts = new Intl.DateTimeFormat("en-GB",{
+    timeZone:"Europe/Berlin",
+    year:"numeric",month:"2-digit",day:"2-digit",
+    hour:"2-digit",minute:"2-digit",hourCycle:"h23"
+  }).formatToParts(date);
+  return Object.fromEntries(parts.map(p => [p.type,p.value]));
+}
+
+function berlinStamp(day,time) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || "") || !/^\d{2}:\d{2}$/.test(time || "")) return NaN;
+  const guess = Date.parse(day+"T"+time+":00Z");
+  const matches = [1,2].map(offset=>guess-offset*3600000).filter(ms=>{
+    if (!Number.isFinite(ms)) return false;
+    const p=dateAndTime(new Date(ms));
+    return p.date===day && p.time===time;
+  });
+  return matches.length===1 ? matches[0] : NaN;
+}
+function targetDateFor(timeValue) {
+  const now=Date.now();
+  const day=dateAndTime(new Date(now)).date;
+  const calendar=new Date(day+"T12:00:00Z");
+  for(let i=0;i<8;i++){
+    const weekday=calendar.getUTCDay();
+    const stamp=berlinStamp(calendar.toISOString().slice(0,10),timeValue);
+    if(weekday>=1 && weekday<=5 && stamp>now) return new Date(stamp);
+    calendar.setUTCDate(calendar.getUTCDate()+1);
+  }
+  throw new Error("Ungültige Ankunftszeit");
+}
+function assessJourney(j,target,now,driveMinutes,buffer=HOCHHEIM_BUFFER_MINUTES) {
+  if (!j?.routeValidation?.hochheimFound || !j.routeValidation.frankfurtFoundAfterHochheim ||
+      j.explicitlyUnavailable===true || j.boardingAllowed===false || j.alightingAllowed===false ||
+      j.cancellation?.journeyCancelled===true || j.cancellation?.departureCancelled===true ||
+      j.cancellation?.arrivalCancelled===true) return null;
+  const d=j.departure || {}, a=j.arrival || {};
+  const plan=berlinStamp(d.scheduledDate,d.scheduled);
+  const dep=berlinStamp(d.actualDate,d.actual);
+  const arr=berlinStamp(a.actualDate,a.actual);
+  if (![plan,dep,arr].every(Number.isFinite) || dep<=now || arr<dep || arr>target) return null;
+  const leave=Number.isFinite(driveMinutes) ? Math.min(plan,dep)-(driveMinutes+normalizeBuffer(buffer))*60000 : null;
+  if (leave!==null && leave<now) return null;
+  return {...j,_leave:leave,_dep:dep,_arr:arr};
+}
+function dateAndTime(date) {
+  const p = berlinParts(date);
+  return {
+    date:`${p.year}-${p.month}-${p.day}`,
+    time:`${p.hour}:${p.minute}`
+  };
+}
+
+function addMinutes(date,minutes) {
+  return new Date(date.getTime()+minutes*60000);
+}
+
+function delayText(value) {
+  if (value === null || value === undefined) return "Keine Echtzeitprognose";
+  if (value > 0) return `+${value} Min. Verspätung`;
+  if (value < 0) return `${value} Min.`;
+  return "Pünktlich";
+}
+
+function getLine(item) {
+  const raw = item.ProductAtStop?.name ||
+    item.ProductAtStop?.product?.name ||
+    item.product?.name ||
+    item.line?.name || "";
+  return String(raw).toUpperCase().replace(/\s/g,"");
+}
+
+function germanDate(value){return /^\d{4}-\d{2}-\d{2}$/.test(value||"")?value.split("-").reverse().join("."):"–";}
+function selectCandidates(departures,target,now,driveMinutes,buffer=HOCHHEIM_BUFFER_MINUTES){
+ const eligible=[];let missing=0;
+ for(const item of departures){
+  if(!LINES.has(getLine(item))||item.cancelled===true||item.cancelled==="true")continue;
+  const plan=berlinStamp(item.date,String(item.time||"").slice(0,5));
+  const actual=item.rtTime?berlinStamp(item.rtDate,String(item.rtTime).slice(0,5)):plan;
+  if(!Number.isFinite(plan)||!Number.isFinite(actual)){missing++;continue;}
+  if(actual<=now||actual>target)continue;
+  if(Number.isFinite(driveMinutes)&&Math.min(plan,actual)-(driveMinutes+normalizeBuffer(buffer))*60000<now)continue;
+  if(typeof item.journeyToken!=="string"||!item.journeyToken){missing++;continue;}
+  eligible.push({item,actual});
+ }
+ eligible.sort((a,b)=>b.actual-a.actual);
+ return {candidates:eligible.slice(0,MAX_DETAIL_REQUESTS).map(x=>x.item),missing,truncated:Math.max(0,eligible.length-MAX_DETAIL_REQUESTS)};
+}
+async function getJson(path,params,deadline=Date.now()+TOTAL_TIMEOUT_MS) {
+  const url = new URL(API_BASE+path);
+  Object.entries(params).forEach(([k,v]) =>
+    url.searchParams.set(k,String(v))
+  );
+  const remaining=Math.min(15000,deadline-Date.now());
+  if(remaining<=0)throw new Error("Gesamtzeitlimit erreicht");
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),remaining);
+  try{
+   const response=await fetch(url.toString(),{signal:controller.signal,cache:"no-store",credentials:"same-origin"});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.code==="UPSTREAM_TIMEOUT"?"Zeitlimit beim Datenanbieter":data.code==="INVALID_JOURNEY_TOKEN"?"Fahrtreferenz ungültig oder abgelaufen":"HTTP "+response.status);
+   if(data.version!==BACKEND_VERSION)throw new Error("Backend-Version nicht kompatibel");
+   return data;
+  }catch(error){
+   if(controller.signal.aborted)throw new Error("Zeitlimit der Abfrage erreicht");
+   if(error.name==="AbortError"||error instanceof TypeError)throw new Error("Netzwerkabfrage unterbrochen");
+   throw error;
+  }finally{clearTimeout(timer);}
+}
+
+function classifyDetail(result){
+  if(result?.status==="success" && result.journey?.routeValidation?.hochheimFound===true && result.journey.routeValidation.frankfurtFoundAfterHochheim===true) return result.journey;
+  if(result?.status==="Fahrtverlauf erhalten, Zielhalt nicht eindeutig gefunden" && result.hochheimFound===true && result.frankfurtFound===false && Number.isInteger(result.stopsFound) && result.stopsFound>0) return {_excluded:"NO_FRANKFURT_STOP"};
+  throw new Error("Fahrtdetails nicht bestätigt");
+}
+function searchStats(journeys,selection,valid,unique){
+  const failed=journeys.filter(j=>j?._error).length;
+  const excluded=journeys.filter(j=>j?._excluded).length;
+  const assessed=journeys.length-failed-excluded;
+  return {checked:journeys.length,failed,excluded,assessed,unsuitable:assessed-valid.length,duplicates:valid.length-unique.length,confirmed:unique.length,missing:selection.missing,truncated:selection.truncated,incomplete:failed+selection.missing+selection.truncated>0};
+}
+async function mapWithLimit(items,limit,mapper) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      try {
+        results[index] = await mapper(items[index]);
+      } catch(error) {
+        results[index] = {_error:error.message};
+      }
+    }
+  }
+  await Promise.all(
+    Array.from({length:Math.min(limit,items.length)},worker)
+  );
+  return results;
+}
+
+function forecastArrival(j,buffer){
+ return Math.min(j._dep,berlinStamp(j.departure.scheduledDate,j.departure.scheduled))-normalizeBuffer(buffer)*60000;
+}
+function applyForecast(j,data,arrival,now){
+ const route=data?.route;
+ const leave=Date.parse(route?.departureTime);
+ const end=Date.parse(route?.arrivalTime);
+ if(data?.backendRelease!=="0.7.5"||data.routingMode!=="arriveAt"||Date.parse(data.requestedArrival)!==arrival||
+ !Number.isFinite(leave)||!Number.isFinite(end)||end>arrival||arrival-end>60000||
+ !Number.isFinite(route.travelTimeSeconds)||route.travelTimeSeconds<=0||Math.abs(end-leave-route.travelTimeSeconds*1000)>2000)throw new Error("Ungültige Verkehrsprognose");
+ return {...j,_leave:Math.floor(leave/60000)*60000,_route:route,_forecast:true,_reachable:Math.floor(leave/60000)*60000>=now};
+}
+function selectableJourney(j,now){
+  return Number.isFinite(j?._leave) && j._leave>=now;
+}
+function renderDeparture(best,route,driveMinutes,now=Date.now(),buffer=HOCHHEIM_BUFFER_MINUTES){
+  if(!selectableJourney(best,now))return '<div class="warn">Abfahrt nicht mehr erreichbar. Bitte Verbindungen erneut prüfen.</div>';
+  const trainDeparture=best.departure?.actual || best.departure?.scheduled;
+        const leaveHome = new Date(best._leave);
+        const trafficDelay = route.trafficDelaySeconds == null ? "nicht verfügbar" : Math.round(Number(route.trafficDelaySeconds)/60)+" Minuten";
+
+        const trafficNote = best._forecast ? "Zeitabhängige TomTom-Prognose; keine Garantie für die tatsächliche Verkehrslage." : route.liveTrafficTravelTimeSeconds == null
+          ? "TomTom lieferte keine separate Live-Verkehrszeit; verwendet wird die berechnete Routenfahrzeit."
+          : "TomTom-Verkehrsdaten wurden bei der Routenberechnung berücksichtigt.";
+
+        return `
+          <section class="card best">
+            <span class="tag">🚗 Empfohlene Abfahrt von zu Hause</span>
+            <div class="time">
+              ${esc(leaveHome.toLocaleString("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))} Uhr
+            </div>
+            <div class="detail">
+              Für ${esc(best.displayNumber || best.line)} ab Hochheim um
+              ${esc(trainDeparture)} Uhr.<br>
+              Autofahrt: ca. ${driveMinutes} Minuten · Gesamtpuffer in Hochheim:
+              ${normalizeBuffer(buffer)} Minuten.<br>
+              Strecke: ${(Number(route.distanceMeters || 0)/1000).toFixed(1).replace(".",",")} km
+              · TomTom-Verkehrsverzögerung: ${esc(trafficDelay)}.<br>
+              ${esc(trafficNote)}
+            </div>
+          </section>`;
+
+}
+function renderJourney(journey,isBest,index=null) {
+  const dep = journey.departure || {};
+  const arr = journey.arrival || {};
+  const disruptions = journey.disruptions || [];
+
+  const disruptionHtml = disruptions.map(d =>
+    `<div class="warn">
+      <strong>${esc(d.headline || d.category || "Hinweis")}</strong><br>
+      ${esc((d.description || d.details) === d.headline ? "" : (d.description || d.details || ""))}
+    </div>`
+  ).join("");
+
+  return `
+    <article class="card ${isBest ? "best" : ""}">
+      ${isBest ? '<span class="tag">Späteste passende Verbindung</span>' : ""}
+      <div class="line">
+        ${esc(journey.displayNumber || journey.line || "Zug")}
+        <span class="operator">· ${esc(journey.operator || "")}</span>
+      </div>
+      <div class="times">
+        <div>
+          <div class="station">Hochheim</div>
+          <div class="time">${esc(dep.actual || dep.scheduled || "–")}</div><div class="detail">${esc(germanDate(dep.actualDate))} · ${dep.realtimeAvailable ? "Prognose" : "Fahrplan"}</div>
+          <div class="platform">Gleis ${esc(dep.platform || "–")}${dep.platformChanged ? " · ⚠ Gleisänderung" : ""}</div>
+        </div>
+        <div>
+          <div class="station">Frankfurt Hbf</div>
+          <div class="time">${esc(arr.actual || arr.scheduled || "–")}</div><div class="detail">${esc(germanDate(arr.actualDate))} · ${arr.realtimeAvailable ? "Prognose" : "Fahrplan"}</div>
+          <div class="platform">Gleis ${esc(arr.platform || "–")}${arr.platformChanged ? " · ⚠ Gleisänderung" : ""}</div>
+        </div>
+      </div>
+      <div class="detail">
+        Fahrzeit ${esc(journey.durationMinutes ?? "–")} Min.
+        · Abfahrt: ${esc(delayText(dep.delayMinutes))}
+        · Ankunft: ${esc(delayText(arr.delayMinutes))}
+      </div>
+      ${journey.routeValidation?.frankfurtFoundAfterHochheim
+        ? '<div class="detail good">✓ Fahrtverlauf über Hochheim nach Frankfurt bestätigt</div>'
+        : ""}
+      ${disruptionHtml}
+      ${index===null?"":`<button type="button" class="journey-select" data-journey-index="${index}" aria-pressed="${isBest}">${isBest?"Ausgewählt":"Verbindung auswählen"}</button>`}
+    </article>`;
+}
+
+let activeMap=null;
+let mapGeneration=0;
+let leafletPromise=null;
+function routeCoordinates(points) {
+  if(!Array.isArray(points)||points.length<2||points.length>100000)return null;
+  if(!points.every(p=>p && Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180))return null;
+  return points.map(p=>[p.lat,p.lon]);
+}
+function trafficSegments(sections,count){
+  if(!Array.isArray(sections))return [];
+  return sections.filter(s=>s && s.sectionType==="TRAFFIC" && Number.isInteger(s.startPointIndex) && Number.isInteger(s.endPointIndex) && s.startPointIndex>=0 && s.endPointIndex<count && s.endPointIndex>s.startPointIndex && [0,1,2,3,4].includes(s.magnitudeOfDelay)).map(s=>({start:s.startPointIndex,end:s.endPointIndex,severity:s.magnitudeOfDelay}));
+}
+function trafficDelayLabel(seconds){
+  if(!Number.isFinite(seconds)||seconds<0)return "Verzögerungsdauer unbekannt";
+  return seconds===0?"0 Min. Verzögerung":seconds<60?"Unter 1 Min. Verzögerung":Math.ceil(seconds/60)+" Min. Verzögerung (aufgerundet)";
+}
+function clearRouteMap(){
+  mapGeneration++;
+  if(activeMap){activeMap.remove();activeMap=null;}
+}
+function loadLeaflet(){
+  if(!leafletPromise)leafletPromise=new Promise((resolve,reject)=>{
+    const css=document.createElement("link");
+    css.rel="stylesheet";css.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+    css.integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=";
+    css.crossOrigin="anonymous";
+    const script=document.createElement("script");
+    script.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    script.integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
+    script.crossOrigin="anonymous";
+    let cssReady=false,jsReady=false;
+    const fail=()=>{clearTimeout(timer);css.remove();script.remove();reject(new Error("Kartenbibliothek oder Stylesheet nicht verfügbar"));};
+    const ready=()=>{if(cssReady&&jsReady){clearTimeout(timer);window.L?resolve(window.L):fail();}};
+    const timer=setTimeout(fail,10000);
+    css.onload=()=>{cssReady=true;ready();};
+    script.onload=()=>{jsReady=true;ready();};
+    css.onerror=script.onerror=fail;
+    document.head.append(css,script);
+  });
+  return leafletPromise;
+}
+function attachRouteMap(route){
+  const panel=document.getElementById("route-map-panel");
+  if(!panel)return;
+  const coords=routeCoordinates(route.points);
+  const note=document.getElementById("route-map-note");
+  const generation=mapGeneration;
+  const summary=document.getElementById("route-map-summary");
+  const parts=[];
+  if(Number.isFinite(route.distanceMeters)&&route.distanceMeters>=0)parts.push((route.distanceMeters/1000).toLocaleString("de-DE",{maximumFractionDigits:1})+" km");
+  if(Number.isFinite(route.travelTimeSeconds)&&route.travelTimeSeconds>=0)parts.push(Math.ceil(route.travelTimeSeconds/60)+" Min.");
+  summary.textContent=parts.join(" · ");
+  const reset=document.getElementById("route-map-reset");
+  if(!coords){note.textContent="Keine gültige Routengeometrie verfügbar.";return;}
+  panel.ontoggle=async()=>{
+    if(!panel.open)return;
+    if(activeMap){activeMap.invalidateSize();return;}
+    try{
+      const L=await loadLeaflet();
+      if(generation!==mapGeneration||!panel.open||activeMap)return;
+      activeMap=L.map("route-map",{scrollWheelZoom:false});
+      const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
+      tiles.on("tileerror",()=>{note.textContent="Basiskarte teilweise nicht verfügbar. Routendaten: TomTom.";});
+      tiles.addTo(activeMap);
+      const line=L.polyline(coords,{color:"#1769aa",weight:5}).addTo(activeMap);
+      const sections=route.trafficSections;
+      const segments=trafficSegments(sections,coords.length);
+      for(const s of segments){
+        const source=sections.find(x=>x && x.sectionType==="TRAFFIC" && x.startPointIndex===s.start && x.endPointIndex===s.end && x.magnitudeOfDelay===s.severity);
+        L.polyline(coords.slice(s.start,s.end+1),{color:(s.severity===4||s.severity===0)?"#8055a0":s.severity===3?"#b91c1c":"#d97706",weight:6}).addTo(activeMap).bindTooltip(trafficDelayLabel(source?.delayInSeconds),{sticky:true});
+      }
+      document.getElementById("route-map-traffic").textContent=(segments.length?"Blau: Route · Orange: Verzögerung · Rot: schwere Verzögerung · Violett: unbekannter Schweregrad oder unbestimmte Verzögerung":"Blau: Route. Keine darstellbaren Verkehrsstörungen; keine Aussage über freie Fahrt.");
+      L.circleMarker(coords[0],{radius:8,color:"#1769aa",fillOpacity:1}).addTo(activeMap).bindTooltip("Start",{permanent:true,direction:"top"});
+      L.circleMarker(coords[coords.length-1],{radius:8,color:"#23834a",fillOpacity:1}).addTo(activeMap).bindTooltip("Hochheim",{permanent:true,direction:"top"});
+      const fit=()=>activeMap?.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16});
+      fit(); reset.disabled=false; reset.onclick=fit;
+    }catch(error){if(generation===mapGeneration){if(activeMap){activeMap.remove();activeMap=null;}note.textContent="Karte nicht verfügbar. Die bereits berechneten Verbindungsergebnisse bleiben unverändert.";}}
+  };
+  if(panel.open)panel.ontoggle();
+}
+async function checkConnection() {
+  if(checkButton.disabled)return;
+  clearRouteMap();
+  const buffer=normalizeBuffer(bufferInput.value);
+  const requestedArrival = arrivalInput.value;
+
+  if (!requestedArrival) {
+    statusBox.innerHTML =
+      '<div class="bad">Bitte zuerst eine Ankunftszeit auswählen.</div>';
+    return;
+  }
+
+  checkButton.disabled = true;
+  bufferInput.disabled = true;
+  statusBox.innerHTML =
+    '<p>⏳ RMV-Abfahrten und TomTom-Fahrzeit werden geprüft …</p>';
+
+  try {
+    const deadline=Date.now()+TOTAL_TIMEOUT_MS;
+    const target = targetDateFor(requestedArrival);
+    const searchStart = addMinutes(target,-SEARCH_WINDOW_MINUTES);
+    const start = dateAndTime(searchStart);
+
+    const [board,routeData] = await Promise.all([
+      getJson("/rmv-departures",{
+        date:start.date,
+        time:start.time,
+        duration:SEARCH_WINDOW_MINUTES
+      },deadline),
+      getJson("/tomtom-route",{},deadline).catch(()=>null)
+    ]);
+
+    const route = routeData?.route || {};
+    const driveSeconds = Number(route.travelTimeSeconds);
+
+    const driveMinutes = Number.isFinite(driveSeconds) && driveSeconds > 0 ? Math.ceil(driveSeconds / 60) : null;
+    if(!Array.isArray(board.result?.Departure))throw new Error("Ungültige RMV-Abfahrtsdaten");
+    const selection=selectCandidates(board.result.Departure,target.getTime(),Date.now(),null,buffer);
+    const candidates=selection.candidates;
+
+    statusBox.innerHTML =
+      `<p>⏳ ${candidates.length} mögliche Zugfahrten werden geprüft …</p>`;
+
+    const journeys = await mapWithLimit(candidates,4,async item => {
+      const line = getLine(item);
+      const time = String(item.time).slice(0,5);
+      const journeyDate = item.date || start.date;
+
+      const result = await getJson("/rmv-journey",{
+        date:journeyDate,
+        time,
+        line,
+        journeyToken:item.journeyToken
+      },deadline);
+
+      return classifyDetail(result);
+    });
+
+    const failed=journeys.filter(j=>j && j._error).length;
+    let incomplete=failed+selection.missing+selection.truncated>0;
+    const valid = journeys.filter(j=>j && !j._error && !j._excluded)
+      .map(j=>assessJourney(j,target.getTime(),Date.now(),null,buffer))
+      .filter(Boolean).sort((a,b)=>b._dep-a._dep);
+
+    const unique = [];
+    const seen = new Set();
+
+    for (const j of valid) {
+      const key =
+        `${j.line}|${j.departure?.scheduledDate}|${j.departure?.scheduled}|${j.arrival?.scheduledDate}|${j.arrival?.scheduled}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(j);
+      }
+    }
+
+    const stats=searchStats(journeys,selection,valid,unique);
+    const forecastCache=new Map();
+    const planned=await mapWithLimit(unique.slice(0,FORECAST_LIMIT),2,async j=>{
+      const arrival=forecastArrival(j,buffer);
+      if(arrival<=Date.now())return {...j,_reachable:false};
+      try{
+        if(!forecastCache.has(arrival))forecastCache.set(arrival,getJson("/tomtom-route",{arriveAt:new Date(arrival).toISOString().replace(".000Z","Z")},deadline));
+        return applyForecast(j,await forecastCache.get(arrival),arrival,Date.now());
+      }catch(_){return {...j,_forecastFailed:true,_leave:null};}
+    });
+    const forecastFailed=planned.some(j=>j._forecastFailed||j._error);
+    const untested=Math.max(0,unique.length-FORECAST_LIMIT);
+    const displayed=planned.filter(j=>!j._error&&j._reachable!==false);
+    const recommendationAllowed=!incomplete&&!forecastFailed;
+    unique.splice(0,unique.length,...displayed);
+    let html = `
+      <h2>🚉 Deine Zugverbindungen</h2>
+      <div class="result-meta">
+        Reisetag: ${esc(target.toLocaleDateString("de-DE",{
+          timeZone:"Europe/Berlin",weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"
+        }))}<br>
+        Wunsch-Ankunft: ${esc(requestedArrival)} Uhr<br>
+        Geprüft: S1, RE4 und RE14 · ${buffer} Minuten Gesamtpuffer in Hochheim
+      </div>`;
+
+    html += `<div class="result-meta">Suchstatistik: ${stats.checked} Detailprüfungen · ${stats.excluded} ohne Frankfurt-Halt · ${stats.unsuitable} sonstige fachliche Ausschlüsse · ${stats.duplicates} Duplikate · ${stats.confirmed} bestätigt · ${stats.failed} technische Fehler · ${stats.missing} fehlende Fahrtdaten · ${stats.truncated} nicht geprüft.</div>`;
+    if(forecastFailed) html += '<div class="warn">Verkehrsprognose unvollständig. Aktuelle Fahrzeit nur als Referenz, keine Abfahrtsempfehlung.</div>';
+    if(untested) html += `<p class="small">${untested} frühere Verbindungen ohne individuelle Prognose.</p>`;
+    if(incomplete) html += `<div class="warn">Verbindungsprüfung unvollständig: ${failed} fehlgeschlagene Detailabfragen, ${selection.missing} fehlende Fahrtdaten, ${selection.truncated} nicht geprüfte Kandidaten. Keine Abfahrtsempfehlung.</div>`;
+    if (!unique.length) {
+      html += `
+        <div class="warn">
+          ${incomplete ? "Keine Verbindung konnte abschließend bestätigt werden. Bitte erneut prüfen." : "Keine erreichbare Verbindung unter den geprüften Kandidaten gefunden. Weitere Kandidaten können ungeprüft sein."}
+        </div>`;
+    } else {
+      html += `
+        <div class="result-count">
+          ${Math.min(5,unique.length)} von ${unique.length} bestätigten Verbindung(en) angezeigt.
+        </div>`;
+
+      unique.slice(0,5).forEach((j,i) => {
+        html += renderJourney(j,i===0 && recommendationAllowed && j._forecast,recommendationAllowed && j._forecast?i:null);
+      });
+
+      const best = unique[0];
+      const trainDeparture = best.departure?.actual || best.departure?.scheduled;
+
+      if (trainDeparture && best._forecast && recommendationAllowed) {
+        html += `<div id="departure-recommendation" aria-live="polite">${renderDeparture(best,best._route,Math.ceil(best._route.travelTimeSeconds/60),Date.now(),buffer)}</div>`;
+        html += `<details class="card map-panel" id="route-map-panel"><summary>Autoroute auf der Karte anzeigen</summary><p class="small" id="route-map-note">Routendaten: TomTom. Beim Öffnen werden externe Kartendienste geladen.</p><p id="route-map-summary"></p><div id="route-map" aria-label="Autoroute nach Hochheim"></div><p class="small" id="route-map-traffic"></p><button type="button" id="route-map-reset" disabled>Kartenausschnitt zurücksetzen</button></details>`;
+      }
+    }
+
+    if (driveMinutes===null && !unique.some(j=>j._forecast)) html += '<div class="warn">Keine gültige Autofahrzeit. Zugliste ohne bestätigte Erreichbarkeit; keine Abfahrtsempfehlung.</div>';
+    html += `
+      <p class="small section">
+        Version ${APP_VERSION} · Datenquelle: RMV · Abruf:
+        ${esc(new Date().toLocaleTimeString("de-DE"))}<br>
+        Aktuelle TomTom-Referenzfahrzeit: ${driveMinutes===null ? "nicht verfügbar" : driveMinutes+" Minuten"}.
+        Die Verkehrslage kann sich bis zur Abfahrt ändern.
+      </p>`;
+
+    statusBox.innerHTML = html;
+    const recommendation=document.getElementById("departure-recommendation");
+    if(recommendation){
+      const buttons=Array.from(statusBox.querySelectorAll(".journey-select"));
+      buttons.forEach(button=>button.addEventListener("click",()=>{
+        const index=Number(button.dataset.journeyIndex);
+        const chosen=unique.slice(0,5)[index];
+        if(!chosen)return;
+        buttons.forEach(b=>{const active=b===button;b.setAttribute("aria-pressed",String(active));b.textContent=active?"Ausgewählt":"Verbindung auswählen";b.closest("article").classList.toggle("best",active);});
+        recommendation.innerHTML=renderDeparture(chosen,chosen._route,Math.ceil(chosen._route.travelTimeSeconds/60),Date.now(),buffer);
+        clearRouteMap();
+        attachRouteMap(chosen._route);
+      }));
+    }
+    try { if(unique[0]?._route)attachRouteMap(unique[0]._route); } catch (_) { /* Karte ist optional. */ }
+
+  } catch(error) {
+    statusBox.innerHTML = `
+      <div class="bad">
+        ❌ Die Verbindungen konnten nicht geladen werden.<br>
+        ${esc(error.message)}
+      </div>`;
+  } finally {
+    checkButton.disabled = false;
+    bufferInput.disabled = false;
+  }
+}
+
+checkButton.addEventListener("click",checkConnection);
+})();
+</script>
+</body>
+</html>
