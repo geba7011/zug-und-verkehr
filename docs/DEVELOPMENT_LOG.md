@@ -78,3 +78,9 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 - User iPad test: default RE4 08:01 -> leave 07:35; alternative S1 08:17 -> leave 07:51 with 21 min drive and 5 min buffer; selected state confirmed. User explicitly confirmed map stays open and recommendation updates on selection.
 - Two provider timeouts at desired arrival 10:30; subsequent production 0.9.0 at 10:30 and preview at 09:30 both worked per user. Cause not confirmed; no backend logs reviewed. Track reliability and bounded retry evaluation separately, no timeout changes in this release.
 - Final version 0.9.1 prepared; final CI and preview pending. No merge or production deployment authorized by this preparation. Backend unchanged.
+
+### Backend 0.7.5 forecast candidate
+- Optional arriveAt, eight-day horizon, explicit timezone, upstream response timing validation. Legacy wire version 0.7.4 retained; backendRelease 0.7.5 on health and successful routing. Existing production frontend remains unchanged.
+- Protected integration runner 1.1.0 adds B06 future arrival (+24h) and B07 invalid input. Mock regression tests added; CI and live provider verification pending.
+- User dashboard 2026-12-26 shows 82/20,000 monthly requests each for routing and geocoding. QPS, billing overage and abuse protection remain open. No production activation authorized. Preview upload may be triggered by repository integration; verify active deployment separately.
+- Frontend dev.1 accepted in PR8, 65/65 CI and user manual persistence/refresh confirmation; separate branch, no merge.
