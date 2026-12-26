@@ -170,7 +170,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.9.2-dev.4";
+const APP_VERSION = "0.9.2-dev.5";
 const FORECAST_LIMIT=5;
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
@@ -311,7 +311,7 @@ async function getJson(path,params,deadline=Date.now()+TOTAL_TIMEOUT_MS) {
   try{
    const response=await fetch(url.toString(),{signal:controller.signal,cache:"no-store",credentials:"same-origin"});
    const data=await response.json();
-   if(!response.ok)throw new Error(data.code==="UPSTREAM_TIMEOUT"?"Zeitlimit beim Datenanbieter":data.code==="INVALID_JOURNEY_TOKEN"?"Fahrtreferenz ungültig oder abgelaufen":"HTTP "+response.status);
+   if(!response.ok)throw new Error(data.code==="INVALID_FORECAST_RESPONSE"?"Ungültige Verkehrsprognose: "+(data.reason||"Zeitvalidierung"):data.code==="UPSTREAM_TIMEOUT"?"Zeitlimit beim Datenanbieter":data.code==="INVALID_JOURNEY_TOKEN"?"Fahrtreferenz ungültig oder abgelaufen":"HTTP "+response.status);
    if(data.version!==BACKEND_VERSION)throw new Error("Backend-Version nicht kompatibel");
    return data;
   }catch(error){
@@ -359,10 +359,11 @@ function applyForecast(j,data,arrival,now){
  const route=data?.route;
  const leave=Date.parse(route?.departureTime);
  const end=Date.parse(route?.arrivalTime);
- if(data?.backendRelease!=="0.7.5"||data.routingMode!=="arriveAt"||Date.parse(data.requestedArrival)!==arrival||
- !Number.isFinite(leave)||!Number.isFinite(end)||end>arrival||arrival-end>60000||
+ if(data?.backendRelease!=="0.7.6"||data.routingMode!=="arriveAt"||Date.parse(data.requestedArrival)!==arrival||
+ !Number.isFinite(leave)||!Number.isFinite(end)||end<=leave||Math.abs(end-arrival)>60000||
  !Number.isFinite(route.travelTimeSeconds)||route.travelTimeSeconds<=0||Math.abs(end-leave-route.travelTimeSeconds*1000)>60000)throw new Error("Ungültige Verkehrsprognose");
- return {...j,_leave:Math.floor(leave/60000)*60000,_route:route,_forecast:true,_reachable:Math.floor(leave/60000)*60000>=now};
+ const safeLeave=Math.floor(Math.min(leave,arrival-route.travelTimeSeconds*1000,arrival-(end-leave))/60000)*60000;
+ return {...j,_leave:safeLeave,_route:route,_forecast:true,_reachable:safeLeave>=now};
 }
 function forecastChoice(items,incomplete,now){
  return incomplete?-1:items.findIndex(j=>j._forecast&&!j._forecastFailed&&selectableJourney(j,now));
