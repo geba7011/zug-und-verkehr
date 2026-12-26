@@ -180,7 +180,7 @@ test('preview app is authenticated, same origin and matches frontend snapshot', 
   assert.equal(response.headers.get('Access-Control-Allow-Origin'),null);
   assert.match(response.headers.get('Content-Security-Policy'),/connect-src 'self'/);
   assert.equal(response.headers.get('Content-Security-Policy'),"default-src 'none'; script-src 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js; style-src 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css; img-src https://tile.openstreetmap.org https://unpkg.com/leaflet@1.9.4/dist/images/ data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
-  const expected=await readFile(new URL('./fixtures/preview-0.9.4-dev.1.txt',import.meta.url),'utf8');
+  const expected=await readFile(new URL('./fixtures/preview-0.9.4-dev.2.txt',import.meta.url),'utf8');
   assert.equal(await response.text(),expected);
 });
 
@@ -261,10 +261,10 @@ test('forecast opt-in and legacy protocol',async()=>{
  for(const v of ['','bad','2020-01-01T00:00:00Z',new Date(Date.now()+9*86400000).toISOString().replace(/\.\d+Z$/,'Z')])assert.equal((await call('/tomtom-route?arriveAt='+encodeURIComponent(v),env)).status,400);
  assert.equal(calls,0);
  const response=await call(path,env);assert.equal(response.status,200);
- const data=await response.json();assert.equal(data.version,'0.7.4');assert.equal(data.backendRelease,'0.7.7-dev.1');assert.equal(data.routingMode,'arriveAt');
+ const data=await response.json();assert.equal(data.version,'0.7.4');assert.equal(data.backendRelease,'0.7.7-dev.2');assert.equal(data.routingMode,'arriveAt');
  invalid=1000;assert.equal((await call(path,env)).status,200);
  invalid=61000;const rejected=await call(path,env);assert.equal(rejected.status,502);assert.equal((await rejected.json()).reason,'ARRIVAL_OFFSET');
- assert.equal((await (await call('/health')).json()).backendRelease,'0.7.7-dev.1');
+ assert.equal((await (await call('/health')).json()).backendRelease,'0.7.7-dev.2');
  }finally{globalThis.fetch=original;}
 });
 
@@ -273,7 +273,7 @@ test('return boards, signed station binding and reverse stop order',async()=>{
  let boardId,reverse=false,blocked=false;
  try{
  globalThis.fetch=async url=>{
- if(url.pathname.endsWith('/departureBoard')){boardId=url.searchParams.get('id');return Response.json({Departure:[{ProductAtStop:{name:'S1'},date:'2026-12-28',time:'17:00:00',JourneyDetailRef:{ref:'fixture'}}]});}
+ if(url.pathname.endsWith('/departureBoard')){boardId=url.searchParams.get('id');return Response.json({Departure:[{stopExtId:boardId,ProductAtStop:{name:'S1'},date:'2026-12-28',time:'17:00:00',JourneyDetailRef:{ref:'fixture'}}]});}
  const stops=[{extId:boardId,depDate:'2026-12-28',depTime:'17:00:00',depTrack:'102'},{extId:'3006998',arrDate:'2026-12-28',arrTime:'17:31:00',alighting:!blocked}];
  return Response.json({Stops:{Stop:reverse?stops.reverse():stops}});
  };
@@ -313,5 +313,20 @@ test('return routing departure forecast and reversed coordinates',async()=>{
  assert.equal(d.routingMode,'departAt');assert.equal(d.requestedDeparture,new Date(ms).toISOString());assert.equal(d.origin.position.lat,50.00435);assert.equal(d.destination.position.lat,49.88);
  offset=1000;assert.equal((await call(path,env)).status,200);
  offset=61000;const bad=await call(path,env);assert.equal(bad.status,502);assert.equal((await bad.json()).reason,'DEPARTURE_OFFSET');
+ }finally{globalThis.fetch=original;}
+});
+
+test('F46 grouped Frankfurt board uses actual stop and compact diagnostics',async()=>{
+ const original=globalThis.fetch,env={RMV_ACCESS_ID:'dummy'};
+ try{
+ const item={stopExtId:'3007010',ProductAtStop:{name:'S1'},date:'2026-12-28',time:'17:00:00',JourneyDetailRef:{ref:'fixture'}};
+ globalThis.fetch=async url=>url.pathname.endsWith('/departureBoard')?Response.json({Departure:[item,{...item,stopExtId:'unknown'}]}):Response.json({Stops:{Stop:[{extId:'3007010',depDate:item.date,depTime:item.time},{extId:'3006998',arrDate:item.date,arrTime:'17:31:00'}]}});
+ const path='/rmv-departures?date=2026-12-28&time=17:00&direction=return&station=3000010';
+ const board=await (await call(path,env)).json();
+ const token=board.result.Departure[0].journeyToken;assert.ok(token);assert.equal(board.result.Departure[1].journeyToken,undefined);
+ const detail='/rmv-journey?date=2026-12-28&time=17:00&line=S1&direction=return&journeyToken='+token;
+ assert.equal((await call(detail+'&station=3000010',env)).status,400);
+ const d=await (await call(detail+'&station=3007010',env)).json();assert.equal(d.journey.routeValidation.hochheimFoundAfterFrankfurt,true);
+ const summary=await (await call(path+'&summary=true',env)).json();assert.equal(summary.departures,2);assert.equal(summary.relevantDepartures,2);assert.equal(summary.limitReached,false);assert.equal(summary.result,undefined);assert.ok(!JSON.stringify(summary).includes('journeyToken'));
  }finally{globalThis.fetch=original;}
 });
