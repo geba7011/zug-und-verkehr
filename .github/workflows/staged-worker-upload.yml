@@ -2,9 +2,17 @@ name: F30 staged backend upload
 on:
   workflow_dispatch:
     inputs:
-      confirmation:
-        description: 'Type UPLOAD-0.9.4-DEV1-NO-DEPLOY'
+      mode:
+        description: 'Read-only preflight or staged upload'
+        type: choice
+        options:
+          - preflight
+          - upload
+        default: preflight
         required: true
+      confirmation:
+        description: 'For upload only: UPLOAD-0.9.4-DEV1-NO-DEPLOY'
+        required: false
         type: string
 permissions:
   contents: read
@@ -12,8 +20,22 @@ concurrency:
   group: staged-worker-upload
   cancel-in-progress: false
 jobs:
+  preflight:
+    if: inputs.mode == 'preflight' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release/f30-upload-0.9.4-dev1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: staged-worker-upload
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Read-only deployment verification
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 scripts/f30-guard.py
   upload:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'UPLOAD-0.9.4-DEV1-NO-DEPLOY'
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-0.9.4-DEV1-NO-DEPLOY'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: staged-worker-upload
