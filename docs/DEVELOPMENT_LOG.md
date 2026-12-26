@@ -97,3 +97,10 @@ Accepted preview commit 55b39c4, CI and Pages PASS. T01–T04 PASS (screenshots,
 
 ## 0.9.4 — Rückfahrtintegration (2026-12-26)
 User GO: R01–R13 as agreed, direction toggle, now-home and planned return, earliest predicted home arrival, alternative selection, route map, countdown, independent settings, preserve outbound. Provisional defaults Frankfurt access 10 min, Hochheim transfer 5 min. U5 integration backlog B01 only; later replace access buffer with transit itinerary and connection validation. No new provider planned; RMV U5 live coverage and quota not verified. Architecture review before implementation: verify reverse station IDs including Hbf tief, signed journey direction, departure-based reverse TomTom routing, time validation and forecast completeness. Preserve existing endpoint defaults and production 0.9.3/backend 0.7.6. PWA moved to 0.9.5. No deployment or merge authorized. 0.9.3 production evidence PR18 comment 8098778994; live countdown outstanding.
+
+
+### 2026-12-26 — F46 return diagnostics and candidate integrity (dev.2)
+- D01/D02 live one-minute boards returned the same six journey references across Frankfurt main/deep stations; actual stopExtId differed from queried station for some entries. No S1/RE4/RE14 in these samples. Root cause of full return failure not yet proven.
+- Return tokens now bind actual allowed boarding stop; frontend uses that stop and deduplicates before detail cap. Both board queries retained pending coverage proof. Board count >=100 and malformed boards fail closed.
+- summary=true provides compact diagnostics; failure UI includes candidate/duplicate/detail/forecast counts. Provider-side product filtering remains open.
+- Frontend 0.9.4-dev.2, backend 0.7.7-dev.2, wire 0.7.4. Preview snapshot synchronized. Added backend and frontend regression cases; CI and live acceptance pending. NO-GO for merge or production activation.
