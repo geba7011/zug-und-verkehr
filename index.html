@@ -57,6 +57,9 @@ input[type="time"] {
   font-size:28px; font-weight:650; text-align:center;
 }
 .days { margin-top:10px; color:var(--muted); font-size:13px; }
+.buffer-settings { flex:1; }
+.buffer-settings label { font-weight:700; }
+.buffer-settings input { display:block; width:100%; min-height:44px; accent-color:var(--blue); }
 .reserve {
   display:flex; align-items:center; gap:8px; margin:15px 2px;
   color:var(--muted); font-size:13px;
@@ -150,7 +153,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
   <div class="reserve">
     <span>⏱️</span>
-    <span>5 Minuten Gesamtpuffer in Hochheim (Parkplatz bis Bahnsteig inklusive Reserve)</span>
+    <div class="buffer-settings"><label for="stationBuffer">Gesamtpuffer in Hochheim: <output id="bufferValue">5</output> Minuten</label><input id="stationBuffer" type="range" min="5" max="30" step="1" value="5"><div>Parkplatzsuche, Fußweg zum Bahnsteig und Reserve</div></div>
   </div>
 
   <button id="checkButton" type="button">Verbindung jetzt prüfen</button>
@@ -167,7 +170,8 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.9.1";
+const APP_VERSION = "0.9.2";
+const FORECAST_LIMIT=5;
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
 const HOCHHEIM_BUFFER_MINUTES = 5;
@@ -179,6 +183,21 @@ const arrivalInput = document.getElementById("arrival");
 const statusBox = document.getElementById("status");
 const checkButton = document.getElementById("checkButton");
 
+const bufferInput=document.getElementById("stationBuffer");
+const bufferValue=document.getElementById("bufferValue");
+function normalizeBuffer(value){const n=Number(value);return Number.isInteger(n)&&n>=5&&n<=30?n:5;}
+let savedBuffer=5;
+try { savedBuffer=normalizeBuffer(localStorage.getItem("stationBuffer")); } catch (_) {}
+bufferInput.value=String(savedBuffer);
+bufferValue.textContent=String(savedBuffer);
+bufferInput.addEventListener("input",()=>{bufferValue.textContent=String(normalizeBuffer(bufferInput.value));});
+bufferInput.addEventListener("change",()=>{
+  const value=normalizeBuffer(bufferInput.value);
+  try {localStorage.setItem("stationBuffer",String(value));} catch (_) {}
+  clearRouteMap();
+  statusBox.innerHTML='<p class="small">Bahnhofspuffer geändert. Bitte Verbindungen erneut prüfen.</p>';
+  checkConnection();
+});
 const savedTime = localStorage.getItem("arrivalTime");
 if (savedTime) arrivalInput.value = savedTime;
 
@@ -223,7 +242,7 @@ function targetDateFor(timeValue) {
   }
   throw new Error("Ungültige Ankunftszeit");
 }
-function assessJourney(j,target,now,driveMinutes) {
+function assessJourney(j,target,now,driveMinutes,buffer=HOCHHEIM_BUFFER_MINUTES) {
   if (!j?.routeValidation?.hochheimFound || !j.routeValidation.frankfurtFoundAfterHochheim ||
       j.explicitlyUnavailable===true || j.boardingAllowed===false || j.alightingAllowed===false ||
       j.cancellation?.journeyCancelled===true || j.cancellation?.departureCancelled===true ||
@@ -233,7 +252,7 @@ function assessJourney(j,target,now,driveMinutes) {
   const dep=berlinStamp(d.actualDate,d.actual);
   const arr=berlinStamp(a.actualDate,a.actual);
   if (![plan,dep,arr].every(Number.isFinite) || dep<=now || arr<dep || arr>target) return null;
-  const leave=Number.isFinite(driveMinutes) ? Math.min(plan,dep)-(driveMinutes+HOCHHEIM_BUFFER_MINUTES)*60000 : null;
+  const leave=Number.isFinite(driveMinutes) ? Math.min(plan,dep)-(driveMinutes+normalizeBuffer(buffer))*60000 : null;
   if (leave!==null && leave<now) return null;
   return {...j,_leave:leave,_dep:dep,_arr:arr};
 }
@@ -265,7 +284,7 @@ function getLine(item) {
 }
 
 function germanDate(value){return /^\d{4}-\d{2}-\d{2}$/.test(value||"")?value.split("-").reverse().join("."):"–";}
-function selectCandidates(departures,target,now,driveMinutes){
+function selectCandidates(departures,target,now,driveMinutes,buffer=HOCHHEIM_BUFFER_MINUTES){
  const eligible=[];let missing=0;
  for(const item of departures){
   if(!LINES.has(getLine(item))||item.cancelled===true||item.cancelled==="true")continue;
@@ -273,7 +292,7 @@ function selectCandidates(departures,target,now,driveMinutes){
   const actual=item.rtTime?berlinStamp(item.rtDate,String(item.rtTime).slice(0,5)):plan;
   if(!Number.isFinite(plan)||!Number.isFinite(actual)){missing++;continue;}
   if(actual<=now||actual>target)continue;
-  if(Number.isFinite(driveMinutes)&&Math.min(plan,actual)-(driveMinutes+HOCHHEIM_BUFFER_MINUTES)*60000<now)continue;
+  if(Number.isFinite(driveMinutes)&&Math.min(plan,actual)-(driveMinutes+normalizeBuffer(buffer))*60000<now)continue;
   if(typeof item.journeyToken!=="string"||!item.journeyToken){missing++;continue;}
   eligible.push({item,actual});
  }
@@ -290,9 +309,9 @@ async function getJson(path,params,deadline=Date.now()+TOTAL_TIMEOUT_MS) {
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),remaining);
   try{
-   const response=await fetch(url.toString(),{signal:controller.signal,cache:"no-store"});
+   const response=await fetch(url.toString(),{signal:controller.signal,cache:"no-store",credentials:"same-origin"});
    const data=await response.json();
-   if(!response.ok)throw new Error(data.code==="UPSTREAM_TIMEOUT"?"Zeitlimit beim Datenanbieter":data.code==="INVALID_JOURNEY_TOKEN"?"Fahrtreferenz ungültig oder abgelaufen":"HTTP "+response.status);
+   if(!response.ok)throw new Error(data.code==="INVALID_FORECAST_RESPONSE"?"Ungültige Verkehrsprognose: "+(data.reason||"Zeitvalidierung"):data.code==="UPSTREAM_TIMEOUT"?"Zeitlimit beim Datenanbieter":data.code==="INVALID_JOURNEY_TOKEN"?"Fahrtreferenz ungültig oder abgelaufen":"HTTP "+response.status);
    if(data.version!==BACKEND_VERSION)throw new Error("Backend-Version nicht kompatibel");
    return data;
   }catch(error){
@@ -333,16 +352,38 @@ async function mapWithLimit(items,limit,mapper) {
   return results;
 }
 
+function forecastArrival(j,buffer){
+ return Math.min(j._dep,berlinStamp(j.departure.scheduledDate,j.departure.scheduled))-normalizeBuffer(buffer)*60000;
+}
+function applyForecast(j,data,arrival,now){
+ const route=data?.route;
+ const leave=Date.parse(route?.departureTime);
+ const end=Date.parse(route?.arrivalTime);
+ if(data?.backendRelease!=="0.7.6"||data.routingMode!=="arriveAt"||Date.parse(data.requestedArrival)!==arrival||
+ !Number.isFinite(leave)||!Number.isFinite(end)||end<=leave||Math.abs(end-arrival)>60000||
+ !Number.isFinite(route.travelTimeSeconds)||route.travelTimeSeconds<=0||Math.abs(end-leave-route.travelTimeSeconds*1000)>60000)throw new Error("Ungültige Verkehrsprognose");
+ const safeLeave=Math.floor(Math.min(leave,arrival-route.travelTimeSeconds*1000,arrival-(end-leave))/60000)*60000;
+ return {...j,_leave:safeLeave,_route:route,_forecast:true,_reachable:safeLeave>=now};
+}
+function forecastChoice(items,incomplete,now){
+ return incomplete?-1:items.findIndex(j=>j._forecast&&!j._forecastFailed&&selectableJourney(j,now));
+}
+async function forecastRequest(load,deadline,now=Date.now){
+ try{return await load();}catch(e){
+  if(!/^(Zeitlimit beim Datenanbieter|Zeitlimit der Abfrage erreicht|Netzwerkabfrage unterbrochen|HTTP (429|502|503|504))$/.test(e.message)||deadline-now()<1500)throw e;
+  return load();
+ }
+}
 function selectableJourney(j,now){
   return Number.isFinite(j?._leave) && j._leave>=now;
 }
-function renderDeparture(best,route,driveMinutes,now=Date.now()){
+function renderDeparture(best,route,driveMinutes,now=Date.now(),buffer=HOCHHEIM_BUFFER_MINUTES){
   if(!selectableJourney(best,now))return '<div class="warn">Abfahrt nicht mehr erreichbar. Bitte Verbindungen erneut prüfen.</div>';
   const trainDeparture=best.departure?.actual || best.departure?.scheduled;
         const leaveHome = new Date(best._leave);
         const trafficDelay = route.trafficDelaySeconds == null ? "nicht verfügbar" : Math.round(Number(route.trafficDelaySeconds)/60)+" Minuten";
 
-        const trafficNote = route.liveTrafficTravelTimeSeconds == null
+        const trafficNote = best._forecast ? "Zeitabhängige TomTom-Prognose; keine Garantie für die tatsächliche Verkehrslage." : route.liveTrafficTravelTimeSeconds == null
           ? "TomTom lieferte keine separate Live-Verkehrszeit; verwendet wird die berechnete Routenfahrzeit."
           : "TomTom-Verkehrsdaten wurden bei der Routenberechnung berücksichtigt.";
 
@@ -356,7 +397,7 @@ function renderDeparture(best,route,driveMinutes,now=Date.now()){
               Für ${esc(best.displayNumber || best.line)} ab Hochheim um
               ${esc(trainDeparture)} Uhr.<br>
               Autofahrt: ca. ${driveMinutes} Minuten · Gesamtpuffer in Hochheim:
-              ${HOCHHEIM_BUFFER_MINUTES} Minuten.<br>
+              ${normalizeBuffer(buffer)} Minuten.<br>
               Strecke: ${(Number(route.distanceMeters || 0)/1000).toFixed(1).replace(".",",")} km
               · TomTom-Verkehrsverzögerung: ${esc(trafficDelay)}.<br>
               ${esc(trafficNote)}
@@ -364,7 +405,7 @@ function renderDeparture(best,route,driveMinutes,now=Date.now()){
           </section>`;
 
 }
-function renderJourney(journey,isBest,index=null) {
+function renderJourney(journey,isBest,index=null,selected=isBest) {
   const dep = journey.departure || {};
   const arr = journey.arrival || {};
   const disruptions = journey.disruptions || [];
@@ -377,7 +418,7 @@ function renderJourney(journey,isBest,index=null) {
   ).join("");
 
   return `
-    <article class="card ${isBest ? "best" : ""}">
+    <article class="card ${selected ? "best" : ""}">
       ${isBest ? '<span class="tag">Späteste passende Verbindung</span>' : ""}
       <div class="line">
         ${esc(journey.displayNumber || journey.line || "Zug")}
@@ -404,7 +445,8 @@ function renderJourney(journey,isBest,index=null) {
         ? '<div class="detail good">✓ Fahrtverlauf über Hochheim nach Frankfurt bestätigt</div>'
         : ""}
       ${disruptionHtml}
-      ${index===null?"":`<button type="button" class="journey-select" data-journey-index="${index}" aria-pressed="${isBest}">${isBest?"Ausgewählt":"Verbindung auswählen"}</button>`}
+      ${journey._forecastFailed?`<div class="warn">Verkehrsprognose fehlgeschlagen: ${esc(journey._forecastReason||"Unbekannter Fehler")}</div>`:""}
+      ${index===null?"":`<button type="button" class="journey-select" data-journey-index="${index}" aria-pressed="${selected}">${selected?"Ausgewählt":"Verbindung auswählen"}</button>`}
     </article>`;
 }
 
@@ -462,7 +504,7 @@ function attachRouteMap(route){
   summary.textContent=parts.join(" · ");
   const reset=document.getElementById("route-map-reset");
   if(!coords){note.textContent="Keine gültige Routengeometrie verfügbar.";return;}
-  panel.addEventListener("toggle",async()=>{
+  panel.ontoggle=async()=>{
     if(!panel.open)return;
     if(activeMap){activeMap.invalidateSize();return;}
     try{
@@ -485,10 +527,13 @@ function attachRouteMap(route){
       const fit=()=>activeMap?.fitBounds(line.getBounds(),{padding:[24,24],maxZoom:16});
       fit(); reset.disabled=false; reset.onclick=fit;
     }catch(error){if(generation===mapGeneration){if(activeMap){activeMap.remove();activeMap=null;}note.textContent="Karte nicht verfügbar. Die bereits berechneten Verbindungsergebnisse bleiben unverändert.";}}
-  });
+  };
+  if(panel.open)panel.ontoggle();
 }
 async function checkConnection() {
+  if(checkButton.disabled)return;
   clearRouteMap();
+  const buffer=normalizeBuffer(bufferInput.value);
   const requestedArrival = arrivalInput.value;
 
   if (!requestedArrival) {
@@ -498,6 +543,7 @@ async function checkConnection() {
   }
 
   checkButton.disabled = true;
+  bufferInput.disabled = true;
   statusBox.innerHTML =
     '<p>⏳ RMV-Abfahrten und TomTom-Fahrzeit werden geprüft …</p>';
 
@@ -521,7 +567,7 @@ async function checkConnection() {
 
     const driveMinutes = Number.isFinite(driveSeconds) && driveSeconds > 0 ? Math.ceil(driveSeconds / 60) : null;
     if(!Array.isArray(board.result?.Departure))throw new Error("Ungültige RMV-Abfahrtsdaten");
-    const selection=selectCandidates(board.result.Departure,target.getTime(),Date.now(),driveMinutes);
+    const selection=selectCandidates(board.result.Departure,target.getTime(),Date.now(),null,buffer);
     const candidates=selection.candidates;
 
     statusBox.innerHTML =
@@ -543,9 +589,9 @@ async function checkConnection() {
     });
 
     const failed=journeys.filter(j=>j && j._error).length;
-    const incomplete=failed+selection.missing+selection.truncated>0;
+    let incomplete=failed+selection.missing+selection.truncated>0;
     const valid = journeys.filter(j=>j && !j._error && !j._excluded)
-      .map(j=>assessJourney(j,target.getTime(),Date.now(),driveMinutes))
+      .map(j=>assessJourney(j,target.getTime(),Date.now(),null,buffer))
       .filter(Boolean).sort((a,b)=>b._dep-a._dep);
 
     const unique = [];
@@ -561,6 +607,22 @@ async function checkConnection() {
     }
 
     const stats=searchStats(journeys,selection,valid,unique);
+    const forecastCache=new Map();
+    const planned=await mapWithLimit(unique.slice(0,FORECAST_LIMIT),2,async j=>{
+      const arrival=forecastArrival(j,buffer);
+      if(arrival<=Date.now())return {...j,_reachable:false};
+      try{
+        if(!forecastCache.has(arrival))forecastCache.set(arrival,forecastRequest(()=>getJson("/tomtom-route",{arriveAt:new Date(arrival).toISOString().replace(".000Z","Z")},deadline),deadline));
+        return applyForecast(j,await forecastCache.get(arrival),arrival,Date.now());
+      }catch(e){return {...j,_forecastFailed:true,_forecastReason:e.message,_leave:null};}
+    });
+    const forecastFailed=planned.some(j=>j._forecastFailed||j._error);
+    const confirmedCount=unique.length;
+    const untested=Math.max(0,confirmedCount-FORECAST_LIMIT);
+    const displayed=planned.filter(j=>!j._error&&j._reachable!==false);
+    const recommendationAllowed=!incomplete;
+    unique.splice(0,unique.length,...displayed);
+    const bestIndex=forecastChoice(unique,incomplete,Date.now());
     let html = `
       <h2>🚉 Deine Zugverbindungen</h2>
       <div class="result-meta">
@@ -568,41 +630,43 @@ async function checkConnection() {
           timeZone:"Europe/Berlin",weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"
         }))}<br>
         Wunsch-Ankunft: ${esc(requestedArrival)} Uhr<br>
-        Geprüft: S1, RE4 und RE14 · 5 Minuten Gesamtpuffer in Hochheim
+        Geprüft: S1, RE4 und RE14 · ${buffer} Minuten Gesamtpuffer in Hochheim
       </div>`;
 
     html += `<div class="result-meta">Suchstatistik: ${stats.checked} Detailprüfungen · ${stats.excluded} ohne Frankfurt-Halt · ${stats.unsuitable} sonstige fachliche Ausschlüsse · ${stats.duplicates} Duplikate · ${stats.confirmed} bestätigt · ${stats.failed} technische Fehler · ${stats.missing} fehlende Fahrtdaten · ${stats.truncated} nicht geprüft.</div>`;
+    if(forecastFailed) html += '<div class="warn">Verkehrsprognose teilweise fehlgeschlagen. Empfehlungen nur für erfolgreich prognostizierte Verbindungen; späteste erreichbare Verbindung möglicherweise nicht ermittelt.</div>';
+    if(untested) html += `<p class="small">${untested} frühere Verbindungen ohne individuelle Prognose.</p>`;
     if(incomplete) html += `<div class="warn">Verbindungsprüfung unvollständig: ${failed} fehlgeschlagene Detailabfragen, ${selection.missing} fehlende Fahrtdaten, ${selection.truncated} nicht geprüfte Kandidaten. Keine Abfahrtsempfehlung.</div>`;
     if (!unique.length) {
       html += `
         <div class="warn">
-          ${incomplete ? "Keine Verbindung konnte abschließend bestätigt werden. Bitte erneut prüfen." : "Keine passende Verbindung im geprüften Zeitraum gefunden. Bitte prüfe eine andere Ankunftszeit."}
+          ${incomplete ? "Keine Verbindung konnte abschließend bestätigt werden. Bitte erneut prüfen." : "Keine erreichbare Verbindung unter den geprüften Kandidaten gefunden. Weitere Kandidaten können ungeprüft sein."}
         </div>`;
     } else {
       html += `
         <div class="result-count">
-          ${Math.min(5,unique.length)} von ${unique.length} bestätigten Verbindung(en) angezeigt.
+          ${confirmedCount} bestätigte Zugverbindungen; ${unique.length} nach individueller Prognoseprüfung angezeigt.
         </div>`;
 
       unique.slice(0,5).forEach((j,i) => {
-        html += renderJourney(j,i===0 && driveMinutes!==null && !incomplete,driveMinutes!==null && !incomplete?i:null);
+        html += renderJourney(j,i===bestIndex && !forecastFailed,recommendationAllowed && j._forecast && selectableJourney(j,Date.now())?i:null,i===bestIndex);
       });
 
-      const best = unique[0];
-      const trainDeparture = best.departure?.actual || best.departure?.scheduled;
+      const best = unique[bestIndex];
+      const trainDeparture = best?.departure?.actual || best?.departure?.scheduled;
 
-      if (trainDeparture && best._leave!==null && !incomplete) {
-        html += `<div id="departure-recommendation" aria-live="polite">${renderDeparture(best,route,driveMinutes)}</div>`;
+      if (trainDeparture && best._forecast && recommendationAllowed) {
+        html += `<div id="departure-recommendation" aria-live="polite">${renderDeparture(best,best._route,Math.ceil(best._route.travelTimeSeconds/60),Date.now(),buffer)}</div>`;
         html += `<details class="card map-panel" id="route-map-panel"><summary>Autoroute auf der Karte anzeigen</summary><p class="small" id="route-map-note">Routendaten: TomTom. Beim Öffnen werden externe Kartendienste geladen.</p><p id="route-map-summary"></p><div id="route-map" aria-label="Autoroute nach Hochheim"></div><p class="small" id="route-map-traffic"></p><button type="button" id="route-map-reset" disabled>Kartenausschnitt zurücksetzen</button></details>`;
       }
     }
 
-    if (driveMinutes===null) html += '<div class="warn">Keine gültige Autofahrzeit. Zugliste ohne bestätigte Erreichbarkeit; keine Abfahrtsempfehlung.</div>';
+    if (driveMinutes===null && !unique.some(j=>j._forecast)) html += '<div class="warn">Keine gültige Autofahrzeit. Zugliste ohne bestätigte Erreichbarkeit; keine Abfahrtsempfehlung.</div>';
     html += `
       <p class="small section">
         Version ${APP_VERSION} · Datenquelle: RMV · Abruf:
         ${esc(new Date().toLocaleTimeString("de-DE"))}<br>
-        TomTom-Routenfahrzeit: ${driveMinutes===null ? "nicht verfügbar" : driveMinutes+" Minuten"}.
+        Aktuelle TomTom-Referenzfahrzeit: ${driveMinutes===null ? "nicht verfügbar" : driveMinutes+" Minuten"}.
         Die Verkehrslage kann sich bis zur Abfahrt ändern.
       </p>`;
 
@@ -613,12 +677,14 @@ async function checkConnection() {
       buttons.forEach(button=>button.addEventListener("click",()=>{
         const index=Number(button.dataset.journeyIndex);
         const chosen=unique.slice(0,5)[index];
-        if(!chosen)return;
+        if(!chosen||!chosen._forecast||!selectableJourney(chosen,Date.now()))return;
         buttons.forEach(b=>{const active=b===button;b.setAttribute("aria-pressed",String(active));b.textContent=active?"Ausgewählt":"Verbindung auswählen";b.closest("article").classList.toggle("best",active);});
-        recommendation.innerHTML=renderDeparture(chosen,route,driveMinutes);
+        recommendation.innerHTML=renderDeparture(chosen,chosen._route,Math.ceil(chosen._route.travelTimeSeconds/60),Date.now(),buffer);
+        clearRouteMap();
+        attachRouteMap(chosen._route);
       }));
     }
-    try { attachRouteMap(route); } catch (_) { /* Karte ist optional. */ }
+    try { if(unique[bestIndex]?._route)attachRouteMap(unique[bestIndex]._route); } catch (_) { /* Karte ist optional. */ }
 
   } catch(error) {
     statusBox.innerHTML = `
@@ -628,6 +694,7 @@ async function checkConnection() {
       </div>`;
   } finally {
     checkButton.disabled = false;
+    bufferInput.disabled = false;
   }
 }
 
