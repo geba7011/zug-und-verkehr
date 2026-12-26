@@ -79,3 +79,5 @@ test("forecast marks expired departure unreachable",()=>assert.equal(applyForeca
 test("forecast rejects mismatched requested arrival",()=>assert.throws(()=>applyForecast(forecastJourney(),forecastData(),stamp("07:55"),stamp("07:00"))));
 test("forecast rejects late arrival",()=>{const d=forecastData();d.route.arrivalTime="2026-12-28T07:54:01+01:00";assert.throws(()=>applyForecast(forecastJourney(),d,stamp("07:54"),stamp("07:00")));});
 test("forecast rejects legacy response",()=>{const d=forecastData();delete d.backendRelease;assert.throws(()=>applyForecast(forecastJourney(),d,stamp("07:54"),stamp("07:00")));});
+
+ test("result count retains confirmed count before forecast filtering",()=>{assert.match(script,/const confirmedCount=unique\.length;[\s\S]*unique\.splice/);assert.match(script,/\$\{confirmedCount\} bestätigte Zugverbindungen/);});
