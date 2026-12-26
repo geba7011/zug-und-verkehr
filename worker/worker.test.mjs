@@ -179,7 +179,7 @@ test('preview app is authenticated, same origin and matches frontend snapshot', 
   assert.equal(response.headers.get('Cache-Control'),'no-store');
   assert.equal(response.headers.get('Access-Control-Allow-Origin'),null);
   assert.match(response.headers.get('Content-Security-Policy'),/connect-src 'self'/);
-  const expected=(await readFile(new URL('./fixtures/preview-0.8.5.txt',import.meta.url),'utf8')).replace('const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";','const API_BASE = location.origin;');
+  const expected=await readFile(new URL('./fixtures/preview-0.9.2-dev.2.txt',import.meta.url),'utf8');
   assert.equal(await response.text(),expected);
 });
 
