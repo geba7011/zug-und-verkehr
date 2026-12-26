@@ -29,7 +29,7 @@ const fs = require("node:fs");
  await page.locator("#returnBuffer").blur();
  await page.locator("#returnCheck").click();
  const buttons=page.locator("[data-return-index]");
- try { await buttons.nth(1).waitFor({timeout:10000}); } catch(e) { console.error("F49 status:",await page.locator("#status").innerText(),"API calls:",JSON.stringify(calls)); throw e; }
+ try { await buttons.nth(1).waitFor({state:"attached",timeout:10000}); await page.locator("summary").filter({hasText:"Alternative Zugverbindungen"}).click(); await buttons.nth(1).waitFor({state:"visible"}); } catch(e) { console.error("F49 status:",await page.locator("#status").innerText(),"API calls:",JSON.stringify(calls)); throw e; }
  assert.equal(await buttons.count(),2);
  const before=calls.length;
  for(const [i,minutes,home] of [[0,21,"21:16"],[1,20,"21:45"],[0,21,"21:16"]]){
