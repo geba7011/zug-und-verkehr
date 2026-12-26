@@ -10,7 +10,7 @@ const RMV_API_BASE = "https://www.rmv.de/hapi";
 const TOMTOM_API_BASE = "https://api.tomtom.com";
 
 const VERSION = "0.7.4"; // Legacy wire protocol
-const BACKEND_RELEASE = "0.7.6";
+const BACKEND_RELEASE = "0.7.7-dev.1";
 const UPSTREAM_TIMEOUT_MS = 6000;
 async function upstream(url, stage) {
   const signal = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);
@@ -313,10 +313,15 @@ const application = {
 
     if (url.pathname === "/tomtom-route") {
       const arriveAt=url.searchParams.get("arriveAt");
-      const requested=Date.parse(arriveAt||"");
-      const calendar=arriveAt?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+      const departAt=url.searchParams.get("departAt");
+      const direction=url.searchParams.get("direction") ?? "outbound";
+      if(!["outbound","return"].includes(direction)||url.searchParams.getAll("direction").length>1||(arriveAt!==null&&departAt!==null)||(direction==="return"&&arriveAt!==null)||(direction==="outbound"&&departAt!==null)) return json({code:"INVALID_ROUTING_MODE",version:VERSION,backendRelease:BACKEND_RELEASE},400);
+      const forecast=arriveAt??departAt;
+      const timeParam=direction==="return"?"departAt":"arriveAt";
+      const requested=Date.parse(forecast||"");
+      const calendar=forecast?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
       const validCalendar=calendar&&Number(calendar[2])>=1&&Number(calendar[2])<=12&&Number(calendar[3])>=1&&Number(calendar[3])<=new Date(Date.UTC(Number(calendar[1]),Number(calendar[2]),0)).getUTCDate()&&Number(calendar[4])<24&&Number(calendar[5])<60&&Number(calendar[6])<60;
-      if(url.searchParams.has("arriveAt") && (!validCalendar||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(arriveAt)||!Number.isFinite(requested)||requested<=Date.now()||requested>Date.now()+8*86400000||url.searchParams.getAll("arriveAt").length!==1)) return json({code:"INVALID_ARRIVE_AT",version:VERSION,backendRelease:BACKEND_RELEASE},400);
+      if(url.searchParams.has(timeParam) && (!validCalendar||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(forecast)||!Number.isFinite(requested)||requested<=Date.now()||requested>Date.now()+8*86400000||url.searchParams.getAll(timeParam).length!==1)) return json({code:direction==="return"?"INVALID_DEPART_AT":"INVALID_ARRIVE_AT",version:VERSION,backendRelease:BACKEND_RELEASE},400);
       if (!env.TOMTOM_API_KEY) {
         return json({
           status: "TomTom-Zugangsdaten fehlen",
@@ -374,9 +379,9 @@ const application = {
           lon: 8.34953
         };
 
-        const locations =
-          origin.position.lat + "," + origin.position.lon + ":" +
-          destination.lat + "," + destination.lon;
+        const homePoint=origin.position.lat + "," + origin.position.lon;
+        const stationPoint=destination.lat + "," + destination.lon;
+        const locations=direction==="return"?stationPoint+":"+homePoint:homePoint+":"+stationPoint;
 
         const routeUrl = new URL(
           `${TOMTOM_API_BASE}/routing/1/calculateRoute/` +
@@ -391,7 +396,7 @@ const application = {
         routeUrl.searchParams.set("sectionType", "traffic");
         routeUrl.searchParams.set("computeTravelTimeFor", "all");
         routeUrl.searchParams.set("language", "de-DE");
-        if(arriveAt) routeUrl.searchParams.set("arriveAt",new Date(requested).toISOString().replace(".000Z","Z"));
+        if(forecast) routeUrl.searchParams.set(timeParam,new Date(requested).toISOString().replace(".000Z","Z"));
 
         const routeResponse = await upstream(routeUrl, "tomtom.route");
 
@@ -413,10 +418,10 @@ const application = {
           }, 502);
         }
 
-        if(arriveAt){
+        if(forecast){
           const s=route.summary, dep=Date.parse(s.departureTime), arr=Date.parse(s.arrivalTime);
-          const reason=!Number.isFinite(dep)||!Number.isFinite(arr)?"INVALID_TIMESTAMPS":!Number.isFinite(s.travelTimeInSeconds)||s.travelTimeInSeconds<=0||arr<=dep?"INVALID_DURATION":Math.abs(arr-requested)>60000?"ARRIVAL_OFFSET":Math.abs((arr-dep)/1000-s.travelTimeInSeconds)>60?"DURATION_MISMATCH":null;
-          if(reason) return json({code:"INVALID_FORECAST_RESPONSE",reason,requestedArrival:new Date(requested).toISOString(),departureTime:s.departureTime??null,arrivalTime:s.arrivalTime??null,travelTimeSeconds:s.travelTimeInSeconds??null,version:VERSION,backendRelease:BACKEND_RELEASE},502);
+          const reason=!Number.isFinite(dep)||!Number.isFinite(arr)?"INVALID_TIMESTAMPS":!Number.isFinite(s.travelTimeInSeconds)||s.travelTimeInSeconds<=0||arr<=dep?"INVALID_DURATION":Math.abs((direction==="return"?dep:arr)-requested)>60000?(direction==="return"?"DEPARTURE_OFFSET":"ARRIVAL_OFFSET"):Math.abs((arr-dep)/1000-s.travelTimeInSeconds)>60?"DURATION_MISMATCH":null;
+          if(reason) return json({code:"INVALID_FORECAST_RESPONSE",reason,...(direction==="return"?{requestedDeparture:new Date(requested).toISOString()}:{requestedArrival:new Date(requested).toISOString()}),departureTime:s.departureTime??null,arrivalTime:s.arrivalTime??null,travelTimeSeconds:s.travelTimeInSeconds??null,version:VERSION,backendRelease:BACKEND_RELEASE},502);
         }
         const points = (route.legs || []).flatMap(leg =>
           (leg.points || []).map(point => ({
@@ -429,18 +434,19 @@ const application = {
           status: "TomTom-Routenberechnung erfolgreich",
           service: "calculateRoute",
           backendRelease: BACKEND_RELEASE,
-          routingMode: arriveAt?"arriveAt":"current",
+          routingMode: forecast?timeParam:"current",
+          ...(direction==="return"?{direction,requestedDeparture:departAt?new Date(requested).toISOString():null}:{}),
           requestedArrival: arriveAt?new Date(requested).toISOString():null,
           version: VERSION,
           trafficEnabled: true,
 
-          origin: {
+          origin: direction==="return"?{query:destination.name,address:destination.address,position:{lat:destination.lat,lon:destination.lon}}:{
             query: originQuery,
             address: origin.address?.freeformAddress || originQuery,
             position: origin.position
           },
 
-          destination: {
+          destination: direction==="return"?{name:originQuery,address:origin.address?.freeformAddress||originQuery,position:origin.position}:{
             name: destination.name,
             address: destination.address,
             position: {
