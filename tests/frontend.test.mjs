@@ -96,3 +96,5 @@ test("cockpit countdown expires at departure",()=>assert.equal(countdown(stamp("
 test("cockpit stale forecast warning",()=>assert.match(countdown(stamp("07:30"),stamp("07:20"),stamp("07:14")).label,/älter als 5 Min/));
 test("cockpit timeline and arrival reserve",()=>{const j=applyForecast(forecastJourney(),forecastData(),stamp("07:54"),stamp("07:00"));const h=context.logic.renderDeparture(j,j._route,26,stamp("07:00"),7,stamp("08:30"));assert.match(h,/07:28 Uhr/);assert.match(h,/07:54/);assert.match(h,/08:23/);assert.match(h,/Gesamtreisezeit: 55 Min/);assert.match(h,/Ankunftsreserve: 7 Min/);});
 test("cockpit recommendation prepended before details",()=>assert.match(script,/html = `<div id="departure-recommendation"[\s\S]*?\+ html;/));
+
+test("cockpit highlights selected rail journey and platforms",()=>{const j=run(journey(),"07:00");j.displayNumber="RE4";j.departure.platform="2";j.arrival.platform="1";const h=context.logic.renderDeparture(j,{},21,stamp("07:00"));assert.match(h,/class="rail-highlight"/);assert.match(h,/RE4/);assert.match(h,/Gleis 2/);assert.match(h,/Gleis 1/);assert.match(h,/22 Min. Zugfahrt/);});
