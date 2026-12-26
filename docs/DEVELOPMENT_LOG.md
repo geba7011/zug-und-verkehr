@@ -89,3 +89,5 @@ User GO: UX01–UX12, prominent departure, timeline, journey duration, arrival r
 
 ### 0.9.3-dev.2
 User screenshot confirms prominent 07:30 departure, RE4 08:01–08:23, 53 min total; requests stronger train emphasis. Added dedicated rail card with line, times, platforms, realtime status and duration; suppress redundant same-day dates. Added regression test. CI and visual acceptance pending.
+
+User GO: separate duration and arrival reserve into responsive metric tiles, retaining values and accessible labels. Final CI and browser acceptance pending.
