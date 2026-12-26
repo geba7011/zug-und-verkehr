@@ -68,3 +68,13 @@ Central CI implemented in 2e56990d: stable job central-ci, every PR targeting ma
 ### 2026-12-25 – 0.9.0 final release preparation
 - RC2 commit f9595d9: central CI run 51831871088 success; Cloudflare Pages success. User screenshot 19:50 CET confirms simulated map failure message, retained 22.9 km / 21 min, disabled reset; train results and departure recommendation outside screenshot. Empty map area remains cosmetic issue.
 - Final candidate: version 0.9.0, removed mapfail/maptest hooks and simulatedTraffic helper, removed simulation-only unit test; expected 38 frontend tests. Actual map fallback and traffic rendering retained. No backend change intended. User chose to proceed with unresolved TomTom/OSM licensing; no permission established. Real traffic sections, actual CDN/tile failures and tile policy headers/cache remain unverified. Final CI and normal preview smoke test pending. No production merge authorized in this step.
+
+### 0.9.1-dev.1 – interactive journey selection
+- Production 0.9.0 merged as 178d81b; Pages run 51832425963 success; user map screenshot confirmed. Active Worker and real traffic overlays not independently verified.
+- User authorized development of alternative journey selection. Reuse assessed leave timestamps and existing route; no extra API requests; preserve map DOM; disable selection for incomplete search or missing drive time. Expired selection shows refresh warning. Existing conservative min(planned,actual) rule retained. Tests added; browser and CI pending. Future traffic forecast 0.9.2, PWA 0.9.3 proposed.
+
+### 0.9.1 – release preparation (2026-12-26)
+- dev.1 commit 8758550: central-ci run 51920897100 passed 63/63 (9 guard, 14 backend, 40 frontend); npm audit 0 vulnerabilities; Pages preview 36d5d4aa successful.
+- User iPad test: default RE4 08:01 -> leave 07:35; alternative S1 08:17 -> leave 07:51 with 21 min drive and 5 min buffer; selected state confirmed. User explicitly confirmed map stays open and recommendation updates on selection.
+- Two provider timeouts at desired arrival 10:30; subsequent production 0.9.0 at 10:30 and preview at 09:30 both worked per user. Cause not confirmed; no backend logs reviewed. Track reliability and bounded retry evaluation separately, no timeout changes in this release.
+- Final version 0.9.1 prepared; final CI and preview pending. No merge or production deployment authorized by this preparation. Backend unchanged.
