@@ -145,6 +145,23 @@ button:disabled { opacity:.6; cursor:wait; }
 .cockpit-metrics strong {display:block;font-size:clamp(20px,5vw,28px);font-variant-numeric:tabular-nums;}
 .cockpit-metrics>div:last-child strong {color:#23643a;}
 .direction-tabs{display:flex;gap:8px;margin-bottom:16px}.direction-tabs button{flex:1;margin:0}.direction-tabs button[aria-pressed=false]{background:#e2e8ee;color:#10243a}#returnSettings input,#returnSettings select{display:block;width:100%;margin:8px 0 16px;padding:10px;font:inherit} [hidden]{display:none!important}
+.return-rail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.return-rail-head small,.return-stop small,.return-leg small{color:var(--muted);font-size:12px}
+.return-rail-times{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:start;margin:14px 0}
+.return-stop{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:14px;font-weight:650;overflow-wrap:anywhere}
+.return-stop:last-child{text-align:right;align-items:flex-end}
+.return-clock{font-size:clamp(22px,5.5vw,32px);line-height:1.15;color:#174e83;font-variant-numeric:tabular-nums}
+.return-date{display:block;font-size:12px;font-weight:500}
+.return-arrow{color:#1769aa;font-size:20px;margin-top:20px}
+.return-platform{background:white;border-radius:8px;padding:5px 8px;font-size:15px;font-weight:800;display:inline-block}
+.return-status{border-top:1px solid #c5d9ec;padding-top:10px;font-size:13px}
+.return-leg{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;border-bottom:1px solid var(--border)}
+.return-leg small{display:block}.return-leg strong{font-size:20px;text-align:right;font-variant-numeric:tabular-nums}
+.return-total{text-align:center;font-weight:700;background:#e1eaec;border-radius:10px;padding:10px;margin-top:12px;font-size:14px}
+.return-alternative{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;margin-top:8px;padding:10px 8px;text-align:left;background:#e8f1fb;color:#174e83}
+.return-alternative:hover{background:#d6e5f5}.return-alternative[aria-pressed=true]{background:#143e36;color:white}
+.return-alternative small{display:block;font-size:11px;font-weight:500}.return-alternative strong{display:block;font-size:clamp(13px,3.8vw,18px)}
+@media(max-width:360px){.return-journey{padding:10px}.return-journey .rail-highlight{padding:9px}.return-rail-times{gap:4px}.return-clock{font-size:20px}.return-platform{font-size:13px}}
 </style>
 </head>
 <body>
@@ -192,7 +209,7 @@ button:disabled { opacity:.6; cursor:wait; }
 
 const API_BASE = "https://zug-verkehr-api.77versichert-drehung.workers.dev";
 // Production endpoint retained; v0.7.3 integration requires a separate authenticated test harness.
-const APP_VERSION = "0.9.4";
+const APP_VERSION = "0.9.4.1";
 const FORECAST_LIMIT=5;
 const BACKEND_VERSION = "0.7.4";
 const TOTAL_TIMEOUT_MS = 30000;
@@ -781,8 +798,20 @@ function returnCountdownState(j,access,nowMode,checked,now){
  return {state:"active",label:(left<60000?"Jetzt aufbrechen":"Aufbruch in "+Math.floor(left/60000)+" Min.")+(now-checked>300000?" · Daten älter als 5 Min., bitte aktualisieren.":"")};
 }
 function returnSelection(j){return {html:renderReturn(j),route:j._route};}
-function renderReturn(j,access,nowMode,checked){
- return '<section class="cockpit"><div>Voraussichtlich zu Hause</div><div class="time" id="returnHome">'+esc(dateAndTime(new Date(j._home)).time)+' Uhr</div><div>'+esc(germanDate(dateAndTime(new Date(j._home)).date))+'</div><div id="returnCountdown"></div></section><section class="card"><h2>Dein Heimweg</h2><section class="rail-highlight"><div class="line">🚆 '+esc(j.line)+'</div><div class="times"><div>'+esc(returnTime(j._dep))+'<br>Frankfurt Hbf · Gleis '+esc(j.departure.platform||"–")+'</div><div>'+esc(returnTime(j._arr))+'<br>Hochheim · Gleis '+esc(j.arrival.platform||"–")+'</div></div><div>'+esc(delayText(j.departure.delayMinutes))+' · Ankunft: '+esc(delayText(j.arrival.delayMinutes))+'</div></section><p>🚗 Autoabfahrt: '+esc(returnTime(j._carStart))+'</p><p>🏠 Ankunft: '+esc(returnTime(j._home))+'</p><p>Autofahrt ca. '+routeDriveMinutes(j._route)+' Min. · Gesamt ab Zugabfahrt '+Math.ceil((j._home-j._dep)/60000)+' Min.</p></section>';
+function returnCompactTime(ms,base){
+ const p=dateAndTime(new Date(ms));
+ return esc(p.time)+" Uhr"+(p.date!==base?' <small class="return-date">'+esc(germanDate(p.date))+'</small>':"");
+}
+function renderReturn(j){
+ const base=dateAndTime(new Date(j._home)).date;
+ const status=j.departure.delayMinutes==null&&j.arrival.delayMinutes==null?"Fahrplandaten · Noch keine Echtzeitprognose":"Abfahrt: "+delayText(j.departure.delayMinutes)+" · Ankunft: "+delayText(j.arrival.delayMinutes);
+ const station=j.departure.stationType==="Frankfurt Hbf tief"||String(j.departure.stationId)==="3007010"||/hauptbahnhof tief|hbf tief/i.test(j.departure.station||"")?"Frankfurt Hbf tief":"Frankfurt Hbf";
+ const stop=(label,ms,name,data)=>'<div class="return-stop"><small>'+label+'</small><strong class="return-clock">'+returnCompactTime(ms,base)+'</strong><span>'+esc(name)+'</span><span class="return-platform">Gleis '+esc(data.platform||"–")+'</span>'+(data.platformChanged?'<small>Gleisänderung</small>':'')+'</div>';
+ return '<section class="cockpit"><div>Voraussichtlich zu Hause</div><div class="time" id="returnHome">'+esc(dateAndTime(new Date(j._home)).time)+' Uhr</div><div>'+esc(germanDate(base))+'</div><div id="returnCountdown"></div></section><section class="card return-journey"><h2>Dein Heimweg</h2><section class="rail-highlight"><div class="return-rail-head"><strong class="line">🚆 '+esc(j.line)+'</strong><small>'+Math.ceil((j._arr-j._dep)/60000)+' Min. Zugfahrt</small></div><div class="return-rail-times">'+stop("Abfahrt",j._dep,station,j.departure)+'<span aria-hidden="true" class="return-arrow">→</span>'+stop("Ankunft",j._arr,"Hochheim",j.arrival)+'</div><div class="return-status">'+esc(status)+'</div></section><div class="return-leg"><div>🚗 Autoabfahrt<small>'+Math.ceil((j._carStart-j._arr)/60000)+' Min. Übergang zum Auto</small></div><strong>'+returnCompactTime(j._carStart,base)+'</strong></div><div class="return-leg"><div>🏠 Ankunft zu Hause<small>Autofahrt ca. '+routeDriveMinutes(j._route)+' Min.</small></div><strong>'+returnCompactTime(j._home,base)+'</strong></div><div class="return-total">Gesamt ab Zugabfahrt: '+Math.ceil((j._home-j._dep)/60000)+' Min.</div></section>';
+}
+function renderReturnAlternative(j,i){
+ const base=dateAndTime(new Date(j._home)).date;
+ return '<button class="return-alternative" type="button" data-return-index="'+i+'"><span><strong>'+esc(j.line)+'</strong><small>'+esc(germanDate(base))+'</small></span><span><small>Zug ab</small><strong>'+returnCompactTime(j._dep,base)+'</strong></span><span><small>Zu Hause</small><strong>'+returnCompactTime(j._home,base)+'</strong></span></button>';
 }
 function returnWindows(earliest){
  const start=Math.floor(earliest/60000)*60000;
@@ -835,7 +864,7 @@ async function checkReturn(){
  const checked=Date.now(),choices=forecasts.filter(j=>!j._error&&j._cutoff>checked+access*60000).sort((a,b)=>a._home-b._home);
  const partial=incomplete||forecasts.some(j=>j._error)||valid.length>FORECAST_LIMIT;
  if(!choices.length||incomplete){statusBox.textContent="Keine verlässliche Rückfahrtempfehlung. "+(incomplete?"Zugdaten unvollständig. ":"")+"Abfragen: "+returnBoardStats(boards)+" · Kandidaten: "+candidates.length+" · Duplikate: "+duplicates+" · Detailfehler: "+details.filter(d=>d?._error).length+" · Prognosefehler: "+forecasts.filter(j=>j._error).length+". Bitte erneut prüfen.";return;}
- statusBox.innerHTML='<div id="returnRecommendation"></div>'+(partial?'<div class="warn">Nur unter erfolgreich geprüften Verbindungen bewertet; weitere Verbindungen oder Prognosen fehlen.</div>':'')+'<details class="card"><summary>Alternative Zugverbindungen</summary>'+choices.map((j,i)=>'<button type="button" data-return-index="'+i+'">'+esc(j.line+" · "+returnTime(j._dep)+" → "+returnTime(j._home))+'</button>').join("")+'</details><details class="card map-panel" id="route-map-panel"><summary>Autoroute nach Hause</summary><p id="route-map-note">Routendaten: TomTom</p><p id="route-map-summary"></p><div id="route-map"></div><p id="route-map-traffic"></p><button id="route-map-reset" disabled>Kartenausschnitt zurücksetzen</button></details><p class="small">Version '+APP_VERSION+' · Abruf '+esc(returnTime(checked))+'</p><p class="small">'+esc(returnBoardStats(boards)+' · Kandidaten: '+candidates.length+' · Duplikate: '+duplicates)+'</p>';
+ statusBox.innerHTML='<div id="returnRecommendation"></div>'+(partial?'<div class="warn">Nur unter erfolgreich geprüften Verbindungen bewertet; weitere Verbindungen oder Prognosen fehlen.</div>':'')+'<details class="card"><summary>Alternative Zugverbindungen</summary>'+choices.map(renderReturnAlternative).join("")+'</details><details class="card map-panel" id="route-map-panel"><summary>Autoroute nach Hause</summary><p id="route-map-note">Routendaten: TomTom</p><p id="route-map-summary"></p><div id="route-map"></div><p id="route-map-traffic"></p><button id="route-map-reset" disabled>Kartenausschnitt zurücksetzen</button></details><p class="small">Version '+APP_VERSION+' · Abruf '+esc(returnTime(checked))+'</p><p class="small">'+esc(returnBoardStats(boards)+' · Kandidaten: '+candidates.length+' · Duplikate: '+duplicates)+'</p>';
  function choose(j){if(!j||j._cutoff<=Date.now()+access*60000){statusBox.textContent="Verbindung nicht mehr sicher erreichbar. Bitte erneut prüfen.";stopCountdown();clearRouteMap();return;}stopCountdown();clearRouteMap();const selected=returnSelection(j);byId("returnRecommendation").innerHTML=selected.html;statusBox.querySelectorAll("[data-return-index]").forEach(b=>{const active=choices[Number(b.dataset.returnIndex)]===j;b.setAttribute("aria-pressed",String(active));b.style.outline=active?"3px solid #163f38":"";});attachRouteMap(selected.route,true);
  const tick=()=>{const el=byId("returnCountdown");if(!el){stopCountdown();return;}const c=returnCountdownState(j,access,nowMode,checked,Date.now());el.textContent=c.label;if(c.state==="expired"){byId("returnHome").textContent="Erneut prüfen";stopCountdown();}};countdownTimer=setInterval(tick,1000);tick();}
  statusBox.querySelectorAll("[data-return-index]").forEach(b=>b.onclick=()=>choose(choices[Number(b.dataset.returnIndex)]));choose(choices[0]);

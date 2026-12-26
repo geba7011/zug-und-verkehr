@@ -40,6 +40,7 @@ const fs = require("node:fs");
  assert.match(await page.locator("#route-map-summary").textContent(),new RegExp(minutes+" Min"));
  assert.equal(await buttons.nth(1-i).getAttribute("aria-pressed"),"false");
  }
+ for(const width of [320,375,430,768]){await page.setViewportSize({width,height:900});assert.equal(await page.locator(".return-clock").count(),2);assert.equal(await page.locator(".return-platform").count(),2);assert.equal(await page.locator(".return-alternative").count(),2);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"horizontal overflow at "+width);}
  assert.equal(calls.length,before);
  await page.locator("#route-map-panel summary").click();
  assert.equal(await page.locator("#route-map-panel").getAttribute("open"),"");
