@@ -7,7 +7,7 @@ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const node={value:"08:30",addEventListener(){}};
 const nodes=new Map();
 const context=vm.createContext({document:{getElementById:id=>{if(!nodes.has(id))nodes.set(id,{...node});return nodes.get(id);}},localStorage:{getItem:()=>null},location:{hostname:'localhost'},Intl,Date});
-vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer,forecastArrival,applyForecast,forecastChoice,forecastRequest,countdownState,assessReturn,applyReturnForecast,bounded};})();"),context);
+vm.runInContext(script.replace(/\}\)\(\);\s*$/, "globalThis.logic={berlinStamp,assessJourney,selectCandidates,germanDate,classifyDetail,searchStats,routeCoordinates,trafficSegments,trafficDelayLabel,selectableJourney,renderDeparture,normalizeBuffer,forecastArrival,applyForecast,forecastChoice,forecastRequest,countdownState,assessReturn,applyReturnForecast,bounded,selectReturnCandidates};})();"),context);
 const {berlinStamp:t,assessJourney:assess}=context.logic;
 const day="2026-12-28";
 const stamp=time=>t(day,time);
@@ -112,3 +112,10 @@ test("return forecast rejects wrong direction or requested departure",()=>{for(c
 test("return forecast rejects inconsistent duration",()=>{const d=returnData();d.route.travelTimeSeconds=1000;assert.throws(()=>backForecast(returnJourney(),d,stamp("17:28")));});
 test("return settings bounds",()=>{assert.equal(context.logic.bounded("",0,60,10),10);assert.equal(context.logic.bounded("0",0,60,10),0);assert.equal(context.logic.bounded("31",5,30,5),5);});
 test("outbound accepts new backend release",()=>{const d=forecastData();d.backendRelease="0.7.7-dev.2";assert.ok(applyForecast(forecastJourney(),d,stamp("07:54"),stamp("07:00"))._forecast);});
+
+const returnSelect=context.logic.selectReturnCandidates;
+const returnItem=(ref,extra={})=>item("17:00",{stopExtId:"3007010",JourneyDetailRef:{ref},...extra});
+const board=(rows,station="3000010")=>({station,data:{result:{Departure:rows}}});
+test("F46 duplicate boards do not exhaust detail cap",()=>{const rows=Array.from({length:15},(_,i)=>returnItem("ref"+i));const r=returnSelect([board(rows),board(rows,"3007010")],stamp("16:55"));assert.equal(r.candidates.length,15);assert.equal(r.duplicates,15);assert.equal(r.incomplete,false);assert.equal(r.candidates[0].station,"3007010");});
+test("F46 distinct references and boarding stops retained",()=>{const r=returnSelect([board([returnItem("a"),returnItem("b"),returnItem("a",{stopExtId:"3000010"})])],stamp("16:55"));assert.equal(r.candidates.length,3);});
+test("F46 capped or malformed board fails closed",()=>{for(const b of [board(Array.from({length:100},()=>returnItem("a"))),board(null),board([returnItem("a",{stopExtId:"unknown"})])])assert.equal(returnSelect([b],stamp("16:55")).incomplete,true);});
