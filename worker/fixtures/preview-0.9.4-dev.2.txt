@@ -775,6 +775,16 @@ function returnTime(ms){const p=dateAndTime(new Date(ms));return germanDate(p.da
 function renderReturn(j,access,nowMode,checked){
  return '<section class="cockpit"><div>Voraussichtlich zu Hause</div><div class="time" id="returnHome">'+esc(returnTime(j._home))+'</div><div id="returnCountdown"></div></section><section class="card"><h2>Dein Heimweg</h2><section class="rail-highlight"><div class="line">🚆 '+esc(j.line)+'</div><div class="times"><div>'+esc(returnTime(j._dep))+'<br>Frankfurt Hbf · Gleis '+esc(j.departure.platform||"–")+'</div><div>'+esc(returnTime(j._arr))+'<br>Hochheim · Gleis '+esc(j.arrival.platform||"–")+'</div></div><div>'+esc(delayText(j.departure.delayMinutes))+' · Ankunft: '+esc(delayText(j.arrival.delayMinutes))+'</div></section><p>🚗 Autoabfahrt: '+esc(returnTime(j._carStart))+'</p><p>🏠 Ankunft: '+esc(returnTime(j._home))+'</p><p>Autofahrt ca. '+Math.ceil(j._route.travelTimeSeconds/60)+' Min. · Gesamt ab Zugabfahrt '+Math.ceil((j._home-j._dep)/60000)+' Min.</p></section>';
 }
+function selectReturnCandidates(boards,earliest){
+ let incomplete=boards.some(b=>b._error||!Array.isArray(b.data?.result?.Departure)||b.data.result.Departure.length>=100),candidates=[];
+ const boardSeen=new Set();let duplicates=0;
+ for(const b of boards){const rows=b.data?.result?.Departure;if(!Array.isArray(rows))continue;for(const item of rows){if(!LINES.has(getLine(item))||item.cancelled===true||item.cancelled==="true")continue;
+ const station=String(item.stopExtId??""),ref=item.JourneyDetailRef?.ref;
+ const dep=berlinStamp(item.date,String(item.time||"").slice(0,5));if(!Number.isFinite(dep)||!item.journeyToken||!ref||!["3000010","3007010"].includes(station)){incomplete=true;continue;}const actual=item.rtTime?berlinStamp(item.rtDate,String(item.rtTime).slice(0,5)):dep;if(!Number.isFinite(actual)){incomplete=true;continue;}if(Math.min(dep,actual)<earliest)continue;
+ const key=JSON.stringify([ref,station,item.date,item.time,item.rtDate,item.rtTime]);if(boardSeen.has(key)){duplicates++;continue;}boardSeen.add(key);candidates.push({item,station,dep});}}
+ candidates.sort((a,b)=>a.dep-b.dep);if(candidates.length>MAX_DETAIL_REQUESTS)incomplete=true;
+ return {incomplete,candidates,duplicates};
+}
 async function checkReturn(){
  const button=byId("returnCheck");if(button.disabled)return;button.disabled=true;returnControls.forEach(e=>e.disabled=true);stopCountdown();clearRouteMap();
  const nowMode=byId("returnMode").value==="now",access=bounded(byId("accessBuffer").value,0,60,10),buffer=bounded(byId("returnBuffer").value,5,30,5);
@@ -783,13 +793,7 @@ async function checkReturn(){
  try{
  const now=Date.now(),earliest=nowMode?now+access*60000:targetDateFor(byId("returnTime").value).getTime(),start=dateAndTime(new Date(earliest)),deadline=now+TOTAL_TIMEOUT_MS;
  const boards=await mapWithLimit(["3000010","3007010"],2,async station=>({station,data:await getJson("/rmv-departures",{...start,duration:90,direction:"return",station},deadline)}));
- let incomplete=boards.some(b=>b._error||!Array.isArray(b.data?.result?.Departure)||b.data.result.Departure.length>=100),candidates=[];
- const boardSeen=new Set();let duplicates=0;
- for(const b of boards){const rows=b.data?.result?.Departure;if(!Array.isArray(rows))continue;for(const item of rows){if(!LINES.has(getLine(item))||item.cancelled===true||item.cancelled==="true")continue;
- const station=String(item.stopExtId??""),ref=item.JourneyDetailRef?.ref;
- const dep=berlinStamp(item.date,String(item.time||"").slice(0,5));if(!Number.isFinite(dep)||!item.journeyToken||!ref||!["3000010","3007010"].includes(station)){incomplete=true;continue;}const actual=item.rtTime?berlinStamp(item.rtDate,String(item.rtTime).slice(0,5)):dep;if(!Number.isFinite(actual)){incomplete=true;continue;}if(Math.min(dep,actual)<earliest)continue;
- const key=JSON.stringify([ref,station,item.date,item.time,item.rtDate,item.rtTime]);if(boardSeen.has(key)){duplicates++;continue;}boardSeen.add(key);candidates.push({item,station,dep});}}
- candidates.sort((a,b)=>a.dep-b.dep);if(candidates.length>MAX_DETAIL_REQUESTS)incomplete=true;
+ let {incomplete,candidates,duplicates}=selectReturnCandidates(boards,earliest);
  const details=await mapWithLimit(candidates.slice(0,MAX_DETAIL_REQUESTS),4,async ({item,station})=>{
  const d=await getJson("/rmv-journey",{date:item.date,time:item.time.slice(0,5),line:getLine(item),journeyToken:item.journeyToken,direction:"return",station},deadline);
  if(d.status==="success"&&d.journey?.routeValidation?.hochheimFoundAfterFrankfurt)return assessReturn(d.journey,earliest,Date.now());
