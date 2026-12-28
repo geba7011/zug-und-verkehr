@@ -55,11 +55,11 @@ class GuardTests(unittest.TestCase):
         self.assertIn("run: python3 scripts/f30-guard.py",pre)
         self.assertNotIn("wrangler",pre)
         self.assertNotIn("PREVIEW_AUTH_PASSWORD",pre)
-        self.assertIn("github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-F54-PROBE-NO-DEPLOY'",w)
+        self.assertIn("github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-F54-DEV2-NO-DEPLOY'",w)
     def test_f54_source_pins(self):
         w=(p.parent/".github/workflows/staged-worker-upload.yml").read_text()
-        self.assertEqual(w.count("35151cb537df95597b4b674547cc9cc15d2ec5c9"),2)
-        self.assertIn('test "$(git hash-object worker/worker.js)" = 27b042d644dffe745c499738551eae8f0c5cdb20',w)
+        self.assertEqual(w.count("466e1a5dd652c4fd6248833cc9621758e562bcb2"),2)
+        self.assertIn('test "$(git hash-object worker/worker.js)" = 0fc48eda2bf1b9af848b55a7a5d124a5b78b792a',w)
         self.assertNotIn("UPLOAD-0.9.4-FINAL-NO-DEPLOY",w)
         self.assertIn("environment: staged-worker-upload",w)
     def test_previous_production_rejected(self):
