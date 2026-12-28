@@ -1,4 +1,4 @@
-name: F63 production backend smoke test 1.0.3
+name: F63 production backend smoke test 1.0.4
 on:
   workflow_dispatch:
     inputs:
@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import math, os, json, datetime as dt, urllib.request as u, urllib.parse as p, urllib.error as e
+          import re, math, os, json, datetime as dt, urllib.request as u, urllib.parse as p, urllib.error as e
           from zoneinfo import ZoneInfo
           base='https://zug-verkehr-api.77versichert-drehung.workers.dev'
           day=os.environ['TEST_DATE']; dt.date.fromisoformat(day)
@@ -35,6 +35,7 @@ jobs:
               def redirect_request(self,*args,**kwargs): return None
           opener=u.build_opener(NoRedirect())
           results=[]
+          diagnostics=[]
           def record(name,status,detail):
               results.append((name,status,detail)); print(f'{name}: {status} | {detail}',flush=True)
           def get(path,params=None):
@@ -42,8 +43,24 @@ jobs:
               try:
                   with opener.open(u.Request(url,method='GET'),timeout=20) as r: return r.status,json.load(r)
               except e.HTTPError as ex:
-                  try: return ex.code,json.load(ex)
-                  except Exception: return ex.code,{}
+                  headers=ex.headers or {}
+                  ray=str(headers.get('CF-Ray',''))
+                  ray=ray if re.fullmatch(r'[0-9a-fA-F]{16,32}(?:-[A-Z]{3})?',ray) else 'absent-or-invalid'
+                  server=str(headers.get('Server','')).strip().lower()
+                  server=server if server in ('cloudflare','nginx','apache') else 'other-or-absent'
+                  mime=str(headers.get('Content-Type','')).split(';',1)[0].strip().lower()
+                  mime=mime if mime in ('application/json','text/html','text/plain','application/problem+json') else 'other-or-absent'
+                  challenge=headers.get('cf-mitigated')=='challenge'
+                  try:
+                      body=ex.read(16384)
+                      data=json.loads(body)
+                      if not isinstance(data,dict): data={}
+                  except Exception: data={}
+                  finally: ex.close()
+                  kind='json-object' if data else 'html' if mime=='text/html' else 'unknown'
+                  diagnostic=f'HTTP {ex.code}; ray={ray}; server={server}; mime={mime}; challenge={challenge}; body={kind}'
+                  diagnostics.append(diagnostic); print(diagnostic,flush=True)
+                  return ex.code,data
           def test(name,path,params,check):
               try:
                   code,data=get(path,params); status,detail=check(code,data); record(name,status,f'HTTP {code}; {detail}'); return data if status in ('PASS','WARN') else {}
@@ -58,8 +75,9 @@ jobs:
               overall='NO-GO' if any(s=='FAIL' for _,s,_ in results) else 'HOLD' if any(s in ('WARN','SKIP') for _,s,_ in results) else 'GO'
               print('Overall: '+overall,flush=True)
               with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
-                  f.write('## F63 production smoke test 1.0.3\n\n**Overall: '+overall+'**\n\n| Test | Result | Detail |\n|---|---|---|\n')
+                  f.write('## F63 production smoke test 1.0.4\n\n**Overall: '+overall+'**\n\n| Test | Result | Detail |\n|---|---|---|\n')
                   for name,status,detail in results: f.write(f'| {name} | {status} | {detail} |\n')
+                  if diagnostics: f.write('\n### HTTP diagnostics\n\n'+'\n'.join('- '+x for x in diagnostics)+'\n')
               raise SystemExit({'GO':0,'HOLD':2,'NO-GO':1}[overall])
           if not health:
               record('Remaining tests','SKIP','health gate failed')
