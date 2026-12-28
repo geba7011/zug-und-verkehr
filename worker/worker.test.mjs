@@ -347,3 +347,34 @@ test('F47 compact board preserves raw cap and signs only relevant rows',async()=
  assert.equal(d.rawCount,102);assert.equal(d.limitReached,true);assert.equal(d.result.Departure.length,1);assert.ok(d.result.Departure[0].journeyToken);assert.equal(d.backendRelease,'0.7.7');
  }finally{globalThis.fetch=original;}
 });
+
+test('F54 subway probe is preview-only and filters U4/U5', async()=>{
+ const env={PREVIEW_AUTH_USER:'tester',PREVIEW_AUTH_PASSWORD:'fixture-only-long-password-123',RMV_ACCESS_ID:'dummy'};
+ const auth='Basic '+Buffer.from(env.PREVIEW_AUTH_USER+':'+env.PREVIEW_AUTH_PASSWORD).toString('base64');
+ const path='/rmv-subway-test?date=2026-12-28&time=17:00';
+ const preview=(p=path,authorized=true)=>worker.fetch(new Request('https://preview.example.test'+p,{headers:authorized?{Authorization:auth}:{}}),env);
+ const original=globalThis.fetch;let calls=0;
+ try{
+ globalThis.fetch=async url=>{
+ calls++;assert.equal(url.hostname,'www.rmv.de');
+ if(url.pathname.endsWith('/departureBoard')){
+ assert.equal(url.searchParams.get('id'),'3000004');
+ return Response.json({Departure:['U1','U4','U5','U8'].map(line=>({ProductAtStop:{name:line},date:'2026-12-28',time:'17:05:00',JourneyDetailRef:{ref:line},cancelled:line==='U5'}))});
+ }
+ assert.ok(['U4','U5'].includes(url.searchParams.get('id')));
+ return Response.json({Stops:{Stop:[{extId:'3000004',depTime:'17:05:00'},{extId:'3000010',arrTime:'17:08:00',rtArrTime:'17:09:00'}]}});
+ };
+ assert.equal((await call(path,env)).status,404);
+ assert.equal((await preview(path,false)).status,401);
+ assert.equal((await preview('/rmv-subway-test?date=2026-02-30&time=17:00')).status,400);
+ assert.equal(calls,0);
+ const response=await preview();assert.equal(response.status,200);
+ const data=await response.json();assert.equal(data.probeVersion,'0.7.8-dev1');
+ assert.deepEqual(data.connections.map(x=>x.line),['U4','U5']);
+ assert.equal(data.connections[1].cancelled,true);
+ assert.equal(data.connections[0].stops[1].rtArrTime,'17:09:00');
+ assert.equal(calls,3);
+ globalThis.fetch=async()=>Response.json({});
+ assert.equal((await preview()).status,502);
+ }finally{globalThis.fetch=original;}
+});
