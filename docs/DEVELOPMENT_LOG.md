@@ -135,3 +135,7 @@ Dev.3 preview 503b4894: T03 success 20:12 S1, home 21:06; six boards 517 raw/14 
 
 - F55.4 acceptance: PR #30 comment 8154099249, commit abae89e, 113/113 CI and browser PASS. GO F55.5.
 - F55.5 0.9.6-dev1: commits ed1df4f and 3f79831. Authenticated /app-f55 isolated from legacy /app and production index. Return uses subway endpoint, configurable Hbf transfer (default 10 min), rail details and road forecasts, optimizer, subway cutoff countdown. Static HTML and script syntax tests added; integrated browser and live tests pending. Search/forecast caps remain; incomplete results must not be presented as globally optimal. No merge, upload or deployment authorized.
+
+
+### F56 — 0.9.6-dev3 (2026-12-28)
+Live defect: RE14 20:38/home 21:24 four times, S1 20:42/home 21:36 at least twice. Deduplicate by rail line and scheduled departure/arrival date/time (actual timestamps fallback), retain first ranked chain (earliest home, latest safe feeder cutoff). Show subway departure in alternatives; clarify missing realtime. Existing selection restarts countdown; browser regression now asserts it for both alternatives. Production index and outbound logic unchanged. CI pending; no merge/upload/deploy. Schedule identity fallback may conflate distinct trains with identical line and scheduled stop times; live verification required.
