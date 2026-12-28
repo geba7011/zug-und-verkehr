@@ -139,3 +139,7 @@ Dev.3 preview 503b4894: T03 success 20:12 S1, home 21:06; six boards 517 raw/14 
 
 ### F56 — 0.9.6-dev3 (2026-12-28)
 Live defect: RE14 20:38/home 21:24 four times, S1 20:42/home 21:36 at least twice. Deduplicate by rail line and scheduled departure/arrival date/time (actual timestamps fallback), retain first ranked chain (earliest home, latest safe feeder cutoff). Show subway departure in alternatives; clarify missing realtime. Existing selection restarts countdown; browser regression now asserts it for both alternatives. Production index and outbound logic unchanged. CI pending; no merge/upload/deploy. Schedule identity fallback may conflate distinct trains with identical line and scheduled stop times; live verification required.
+
+
+### F56.1 — 0.9.6-dev4 (2026-12-28)
+Shared railIdentity used before TomTom forecasts and in final chain grouping; includes normalized operator, productNumber, rmvMatchId, line and scheduled stop dates/times, actual timestamp fallback. Conservative exact composite: differing or missing identifiers may retain duplicate records; identical absent identifiers and schedules cannot distinguish truly different trains. No claim that RMV matchId alone is unique. Added collision, missing-ID, date and realtime tests and browser same-time distinct train fixture. Outbound unchanged; no merge/sync/upload/deploy. CI pending.
