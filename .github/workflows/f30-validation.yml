@@ -37,3 +37,6 @@ jobs:
       - name: Audit locked dependencies
         working-directory: release-tools
         run: npm audit --audit-level=low
+
+      - name: Offline F57 workerd regression
+        run: node tests/f57-runtime.mjs
