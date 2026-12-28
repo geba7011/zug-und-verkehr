@@ -1,21 +1,26 @@
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const require=createRequire(new URL("../release-tools/package.json",import.meta.url));
-const {Miniflare}=require("miniflare");
-let calls=0;
-const mf=new Miniflare({modules:true,scriptPath:"worker/worker.js",compatibilityDate:"2026-12-19",bindings:{RMV_ACCESS_ID:"offline-secret",PREVIEW_AUTH_USER:"test",PREVIEW_AUTH_PASSWORD:"test-password-at-least-24-chars"},outboundService:async request=>{
- calls++;
- assert.equal(new URL(request.url).hostname,"www.rmv.de");
- return new Response(null,{status:302,headers:{Location:"https://blocked.invalid/offline-secret"}});
-}});
+const {Miniflare,createFetchMock}=require("miniflare");
+const mock=createFetchMock();mock.disableNetConnect();
+const pool=mock.get("https://www.rmv.de");
+const mf=new Miniflare({modules:true,scriptPath:"worker/worker.js",compatibilityDate:"2026-12-19",bindings:{RMV_ACCESS_ID:"offline-secret",PREVIEW_AUTH_USER:"test",PREVIEW_AUTH_PASSWORD:"test-password-at-least-24-chars"},fetchMock:mock});
+const origin="https://preview.example.com",path="/rmv-subway-diagnostics?date=2026-12-29&time=07:30";
+const headers={Authorization:"Basic "+Buffer.from("test:test-password-at-least-24-chars").toString("base64"),Origin:origin,"X-RMV-Diagnostic":"session-v1"};
+const intercept=()=>pool.intercept({method:"GET",path:/^\/hapi\/departureBoard\?/});
+const run=async()=>{const r=await mf.dispatchFetch(origin+path,{method:"POST",headers});assert.equal(r.status,200);const raw=await r.text();assert.ok(!raw.includes("offline-secret"));assert.ok(!raw.includes("blocked.invalid"));const d=JSON.parse(raw);assert.equal(d.diagnosticVersion,"F57.10-v3");assert.equal(d.validationComplete,false);return d;};
 try{
- const origin="https://preview.example.com";
- const response=await mf.dispatchFetch(origin+"/rmv-subway-diagnostics?date=2026-12-29&time=07:30",{method:"POST",headers:{Authorization:"Basic "+Buffer.from("test:test-password-at-least-24-chars").toString("base64"),Origin:origin,"X-RMV-Diagnostic":"session-v1"}});
- assert.equal(response.status,200);
- const raw=await response.text(),d=JSON.parse(raw);
- assert.equal(d.diagnosticVersion,"F57.10-v3");
- assert.equal(d.stopped,"REDIRECT_BLOCKED");
- assert.equal(d.requests,1);assert.equal(d.responsesReceived,1);assert.equal(calls,1);
- assert.ok(!raw.includes("offline-secret"));assert.ok(!raw.includes("blocked.invalid"));
- console.log("F57 workerd manual redirect regression PASS");
+ assert.equal((await mf.dispatchFetch(origin+path,{method:"POST"})).status,401);
+ for(const status of [301,302,303,307,308]){
+  intercept().reply(status,"",{headers:{location:"https://blocked.invalid/offline-secret"}});
+  const d=await run();assert.equal(d.stopped,"REDIRECT_BLOCKED");assert.equal(d.failure.httpStatus,status);assert.equal(d.requests,1);assert.equal(d.responsesReceived,1);
+ }
+ for(const status of [403,429,500]){intercept().reply(status,"");const d=await run();assert.equal(d.stopped,"HTTP_"+status);assert.equal(d.requests,1);}
+ intercept().replyWithError(new Error("offline-secret"));assert.equal((await run()).stopped,"FETCH_REJECTED");
+ intercept().reply(200,"invalid offline-secret");assert.equal((await run()).stopped,"INVALID_JSON");
+ intercept().reply(200,{});assert.equal((await run()).stopped,"INVALID_BOARD");
+ intercept().reply(200,{Departure:Array.from({length:50},()=>({}))});const cap=await run();assert.equal(cap.stopped,"BOARD_CAP");assert.equal(cap.requests,1);
+ intercept().reply(200,{Departure:[]}).times(4);const ok=await run();assert.equal(ok.complete,true);assert.equal(ok.requests,4);assert.equal(ok.responsesReceived,4);assert.equal(ok.windows.length,4);
+ mock.assertNoPendingInterceptors();
+ console.log("F57 workerd offline regression PASS");
 }finally{await mf.dispose();}
