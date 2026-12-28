@@ -1,0 +1,59 @@
+name: F57 dev6 runtime selftest
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'TEST-F57-DEV6-NO-UPSTREAM'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: staged-worker-upload
+  cancel-in-progress: false
+jobs:
+  runtime:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'TEST-F57-DEV6-NO-UPSTREAM'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staged-worker-upload
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 86c18dad521549c5b9bead17de443fce127881fb
+          path: release-source
+          persist-credentials: false
+      - name: Verify source and offline regression
+        run: |
+          test "$(git -C release-source rev-parse HEAD)" = 86c18dad521549c5b9bead17de443fce127881fb
+          test "$(git -C release-source hash-object worker/worker.js)" = e40c2438ffdaf4389bf125f4f6fe95354177c6de
+          python3 scripts/f57-runtime-selftest-test.py
+      - name: Production guard before
+        id: before
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          python3 scripts/f30-guard.py > "$RUNNER_TEMP/f57-before"
+          test "$(cat "$RUNNER_TEMP/f57-before")" = ae0aa552-7308-494c-97c9-9b20de96505f
+          echo "Production guard before PASS"
+      - name: RT01 through RT08
+        env:
+          PREVIEW_AUTH_USER: ${{ secrets.PREVIEW_AUTH_USER }}
+          PREVIEW_AUTH_PASSWORD: ${{ secrets.PREVIEW_AUTH_PASSWORD }}
+        run: python3 scripts/f57-runtime-selftest.py
+      - name: RT09 production guard after
+        if: always() && steps.before.outcome == 'success'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          python3 scripts/f30-guard.py > "$RUNNER_TEMP/f57-after"
+          test "$(cat "$RUNNER_TEMP/f57-after")" = ae0aa552-7308-494c-97c9-9b20de96505f
+          cmp "$RUNNER_TEMP/f57-before" "$RUNNER_TEMP/f57-after"
+          echo "RT09 PASS"
