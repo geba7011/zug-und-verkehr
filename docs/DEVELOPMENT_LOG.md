@@ -126,3 +126,10 @@ Dev.3 preview 503b4894: T03 success 20:12 S1, home 21:06; six boards 517 raw/14 
 - Live preview first attempt timed out on all six boards; production succeeded one minute later. API base and request logic identical. Retry succeeded at 23:52 CET; root cause unconfirmed.
 - User accepted iPhone screenshot: S1 17:12 Frankfurt Hbf tief platform 103, Hochheim 17:40 platform 1, car 17:45, home 18:09, total 57 min. Native iPad and live alternative switching not independently checked in this release.
 - User authorized frontend publication; no Worker activation. Final production verification pending.
+
+
+## F54 – U4/U5 feasibility (2026-12-28)
+- Return only: Willy-Brandt-Platz to Frankfurt Hbf via U4/U5, no fixed line priority; optimize home arrival with S1/RE4/RE14 and TomTom. Outbound unchanged. No new provider.
+- T01 PASS: live RMV location response station 3000004, U4/U5 product entries. Actual departures, target stop ID, direction, realtime, cancellation, connection logic and quota still unverified.
+- dev1 PR27: 20 backend and 80 frontend tests, browser and Pages PASS. F30 infrastructure PR28 merged 7a110e7; 12 guard, 19 backend and 80 frontend tests PASS. Read-only preflight run 52309599523 PASS, upload skipped; active a465a9bc-96f6-4280-9ac8-112306c2d694 at 100%, deployment ae0aa552-7308-494c-97c9-9b20de96505f. Metadata Read-only token sufficient. Cloudflare screenshots 15:00 CET confirm main watch worker/**, versions upload only, preview branch builds disabled.
+- dev2: dedicated no-store JSON response without CORS for probe success/errors, explicit production path denial for all methods, security regression cases. Probe 0.7.8-dev2; backend 0.7.7 and wire 0.7.4 unchanged. Worker blob 0fc48eda2bf1b9af848b55a7a5d124a5b78b792a; code/test commit 00fa6d55414a08a54d3e9d052f49e415a2ad29a5. CI pending. Synthetic Hbf ID not proof of actual U-Bahn stop. No live preview or quota verification yet. F30 pins must be refreshed before upload; no merge or upload authorized.
