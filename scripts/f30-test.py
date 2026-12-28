@@ -55,13 +55,16 @@ class GuardTests(unittest.TestCase):
         self.assertIn("run: python3 scripts/f30-guard.py",pre)
         self.assertNotIn("wrangler",pre)
         self.assertNotIn("PREVIEW_AUTH_PASSWORD",pre)
-        self.assertIn("github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-F55-DEV2-NO-DEPLOY'",w)
-    def test_f55_source_pins(self):
+        self.assertIn("github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-F56-DEV4-NO-DEPLOY'",w)
+    def test_f56_source_pins(self):
         w=(p.parent/".github/workflows/staged-worker-upload.yml").read_text()
-        self.assertEqual(w.count("b21224812960b4f5b1aea5b5ff3a2901584d5595"),2)
-        self.assertIn('test "$(git hash-object worker/worker.js)" = 16518665e57108471b5d5130c93124f52c1c0c13',w)
+        self.assertEqual(w.count("31bfd4424b7fbf159a354bcd2fd327b0f32c3285"),2)
+        self.assertIn('test "$(git hash-object worker/worker.js)" = 6089adf5a665ef7e32be1f56591e3bce3837784d',w)
         self.assertNotIn("UPLOAD-0.9.4-FINAL-NO-DEPLOY",w)
         self.assertNotIn("UPLOAD-F54-DEV2-NO-DEPLOY",w)
+        self.assertNotIn("UPLOAD-F55-DEV2-NO-DEPLOY",w)
+        self.assertNotIn("b21224812960b4f5b1aea5b5ff3a2901584d5595",w)
+        self.assertEqual(w.count("UPLOAD-F56-DEV4-NO-DEPLOY"),2)
         self.assertIn("persist-credentials: false",w)
         self.assertIn("environment: staged-worker-upload",w)
     def test_previous_production_rejected(self):
