@@ -30,7 +30,8 @@ jobs:
         run: |
           test "$(git -C release-source rev-parse HEAD)" = 86c18dad521549c5b9bead17de443fce127881fb
           test "$(git -C release-source hash-object worker/worker.js)" = e40c2438ffdaf4389bf125f4f6fe95354177c6de
-          python3 scripts/f57-runtime-selftest-test.py
+          sudo unshare --net -- python3 scripts/f57-runtime-selftest-test.py
+          ruby scripts/f57-workflow-test.rb
       - name: Production guard before
         id: before
         env:
