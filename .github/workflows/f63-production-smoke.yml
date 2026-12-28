@@ -1,4 +1,4 @@
-name: F63 production backend smoke test 1.0.2
+name: F63 production backend smoke test 1.0.3
 on:
   workflow_dispatch:
     inputs:
@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, json, datetime as dt, urllib.request as u, urllib.parse as p, urllib.error as e
+          import math, os, json, datetime as dt, urllib.request as u, urllib.parse as p, urllib.error as e
           from zoneinfo import ZoneInfo
           base='https://zug-verkehr-api.77versichert-drehung.workers.dev'
           day=os.environ['TEST_DATE']; dt.date.fromisoformat(day)
@@ -58,7 +58,7 @@ jobs:
               overall='NO-GO' if any(s=='FAIL' for _,s,_ in results) else 'HOLD' if any(s in ('WARN','SKIP') for _,s,_ in results) else 'GO'
               print('Overall: '+overall,flush=True)
               with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
-                  f.write('## F63 production smoke test 1.0.2\n\n**Overall: '+overall+'**\n\n| Test | Result | Detail |\n|---|---|---|\n')
+                  f.write('## F63 production smoke test 1.0.3\n\n**Overall: '+overall+'**\n\n| Test | Result | Detail |\n|---|---|---|\n')
                   for name,status,detail in results: f.write(f'| {name} | {status} | {detail} |\n')
               raise SystemExit({'GO':0,'HOLD':2,'NO-GO':1}[overall])
           if not health:
@@ -70,9 +70,10 @@ jobs:
                   raw=d.get('rawCount'); count=len(d['result']['Departure'])
                   if not legacy(c,d) or d.get('stationId')!=station or type(raw) is not int or raw<count or d.get('limitReached') is not (raw>=100): return 'FAIL','compact contract'
               n=len(rows(d)); return ('PASS' if n and not d.get('limitReached') else 'WARN',f'eligible={n}; limit={d.get("limitReached")}')
-          def journey(c,d,direction):
+          def journey(c,d,direction,expected_line):
               j=d.get('journey',{}); v=j.get('routeValidation',{}); cancel=j.get('cancellation',{})
               if c!=200 or d.get('version')!='0.7.4' or d.get('status')!='success': return 'FAIL','journey contract'
+              if j.get('line')!=expected_line: return 'FAIL','journey line mismatch'
               if not (v.get('hochheimFoundAfterFrankfurt') is True if direction=='return' else v.get('hochheimFound') is True and v.get('frankfurtFoundAfterHochheim') is True): return 'FAIL','route validation'
               if j.get('explicitlyUnavailable') is True or j.get('boardingAllowed') is False or j.get('alightingAllowed') is False or any(cancel.get(k) is True for k in ('journeyCancelled','departureCancelled','arrivalCancelled')): return 'WARN','unavailable journey'
               def event(x,k): return dt.datetime.fromisoformat(x[k+'Date']+'T'+x[k]).replace(tzinfo=ZoneInfo('Europe/Berlin')).timestamp()
@@ -83,11 +84,16 @@ jobs:
           def detail(name,b,direction=None,station=None):
               candidates=rows(b)
               if not candidates: record(name,'SKIP','no candidate'); return
-              x=candidates[0]; params=dict(date=x.get('date',day),time=x['time'][:5],line=line(x),journeyToken=x['journeyToken'])
+              x=candidates[0]
+              try:
+                  if not isinstance(x.get('time'),str): raise ValueError('missing time')
+                  dt.time.fromisoformat(x['time']); dt.date.fromisoformat(x['date'])
+                  params=dict(date=x['date'],time=x['time'][:5],line=line(x),journeyToken=x['journeyToken'])
+              except (ValueError,KeyError,TypeError): record(name,'FAIL','invalid candidate date/time'); return
               if direction: params.update(direction=direction,station=station)
-              test(name,'/rmv-journey',params,lambda c,d:journey(c,d,direction))
+              test(name,'/rmv-journey',params,lambda c,d:journey(c,d,direction,params['line']))
           b=test('T03','/rmv-departures',dict(date=day,time='07:30',duration=30),board); detail('T04',b)
-          def route(c,d): return verdict(legacy(c,d) and isinstance(d.get('route',{}).get('travelTimeSeconds'),(int,float)) and d['route']['travelTimeSeconds']>0,'positive travel time')
+          def route(c,d): return verdict(legacy(c,d) and type(d.get('route',{}).get('travelTimeSeconds')) in (int,float) and math.isfinite(d['route']['travelTimeSeconds']) and d['route']['travelTimeSeconds']>0,'positive travel time')
           test('T05','/tomtom-route',None,route)
           for station in ('3007010','3000010'):
               b=test('T06-'+station,'/rmv-departures',dict(date=day,time='17:15',duration=30,direction='return',station=station,compact='true'),lambda c,d:board(c,d,station))
@@ -107,7 +113,7 @@ jobs:
               a=d['connections']; raw,rel,limit,requests,errors=(d.get(k) for k in ('rawCount','relevantCount','detailLimit','detailRequests','detailErrors'))
               if any(type(n) is not int or n<0 for n in (raw,rel,limit,requests,errors)) or not len(a)<=rel<=raw or requests>limit or d.get('incomplete') is not (errors>0 or rel>limit or raw>=50): return 'FAIL','subway completeness contract'
               counts={k:sum(x.get('line')==k for x in a) for k in ('U4','U5')}
-              valid=all(x.get('line') in counts and x['arrival']['actualMs']>x['departure']['actualMs'] for x in a)
+              valid=all(x.get('line') in counts and all(type(x[k]['actualMs']) in (int,float) and math.isfinite(x[k]['actualMs']) for k in ('arrival','departure')) and x['arrival']['actualMs']>x['departure']['actualMs'] for x in a)
               return ('FAIL' if not valid else 'WARN' if not a or d.get('incomplete') else 'PASS',f'{counts}; incomplete={d.get("incomplete")}')
           s=test('T09/T10','/rmv-subway',dict(date=day,time='17:00'),subway)
           if not any(x.get('line')=='U5' for x in s.get('connections',[])): record('T10 coverage','SKIP','U5 not observed')
