@@ -417,7 +417,7 @@ test('F55.5 isolated preview frontend contains integrated return chain and prese
  assert.equal((await req('/app-f55',false)).status,401);
  const response=await req('/app-f55');assert.equal(response.status,200);
  const html=await response.text();
- assert.match(html,/0\.9\.6-dev1/);
+ assert.match(html,/0\.9\.6-dev2/);
  assert.match(html,/id="transferBuffer"/);
  assert.match(html,/getJson\("\/rmv-subway",start,deadline\)/);
  assert.match(html,/optimizeReturnChains\(eligible,forecasts/);
@@ -425,5 +425,5 @@ test('F55.5 isolated preview frontend contains integrated return chain and prese
  assert.match(html,/Gesamt ab U-Bahn-Abfahrt/);
  const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).filter(x=>x.trim());
  assert.ok(scripts.length);for(const script of scripts)new Function(script);
- const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev1/);
+ const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev2/);
 });
