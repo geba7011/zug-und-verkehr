@@ -369,12 +369,45 @@ test('F54 subway probe is preview-only and filters U4/U5', async()=>{
  assert.equal((await preview('/rmv-subway-test?date=2026-02-30&time=17:00')).status,400);
  assert.equal(calls,0);
  const response=await preview();assert.equal(response.status,200);
- const data=await response.json();assert.equal(data.probeVersion,'0.7.8-dev1');
+ const data=await response.json();assert.equal(data.probeVersion,'0.7.8-dev2');
  assert.deepEqual(data.connections.map(x=>x.line),['U4','U5']);
  assert.equal(data.connections[1].cancelled,true);
  assert.equal(data.connections[0].stops[1].rtArrTime,'17:09:00');
  assert.equal(calls,3);
  globalThis.fetch=async()=>Response.json({});
  assert.equal((await preview()).status,502);
+ }finally{globalThis.fetch=original;}
+});
+
+test('F54 dev2 probe isolation on success and every error path',async()=>{
+ const env={PREVIEW_AUTH_USER:'tester',PREVIEW_AUTH_PASSWORD:'fixture-only-long-password-123',RMV_ACCESS_ID:'dummy'};
+ const auth='Basic '+Buffer.from(env.PREVIEW_AUTH_USER+':'+env.PREVIEW_AUTH_PASSWORD).toString('base64');
+ const path='/rmv-subway-test?date=2026-12-28&time=17:00';
+ const original=globalThis.fetch;let calls=0;
+ const preview=(p=path,e=env,authorization=auth,scheme='https',method='GET')=>worker.fetch(new Request(scheme+'://preview.example.test'+p,{method,headers:{Authorization:authorization,Origin:'https://other.example'}}),e);
+ function isolated(r,status){
+  assert.equal(r.status,status);
+  assert.equal(r.headers.get('Cache-Control'),'no-store');
+  for(const h of ['Access-Control-Allow-Origin','Access-Control-Allow-Methods','Access-Control-Allow-Headers'])assert.equal(r.headers.get(h),null);
+ }
+ try{
+  globalThis.fetch=async()=>{calls++;return Response.json({Departure:[]});};
+  for(const method of ['GET','POST','OPTIONS']){
+   const prod=await worker.fetch(new Request('https://zug-verkehr-api.77versichert-drehung.workers.dev'+path,{method,headers:{Authorization:auth}}),{});
+   isolated(prod,404);
+  }
+  isolated(await preview(path,env,'Basic invalid'),401);
+  isolated(await preview(path,{},auth),401);
+  isolated(await preview(path,env,auth,'http'),403);
+  isolated(await preview(path,{...env,RMV_ACCESS_ID:undefined}),500);
+  isolated(await preview('/rmv-subway-test?date=bad&time=17:00'),400);
+  assert.equal(calls,0);
+  isolated(await preview(),200);
+  globalThis.fetch=async()=>new Response('bad',{status:503});
+  isolated(await preview(),502);
+  globalThis.fetch=async()=>Response.json({});
+  isolated(await preview(),502);
+  globalThis.fetch=async()=>new Response('not json');
+  isolated(await preview(),502);
  }finally{globalThis.fetch=original;}
 });
