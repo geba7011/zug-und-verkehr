@@ -487,6 +487,9 @@ test('F57.10 diagnostic session authorization, bounded calls, aliases and fail c
   return Response.json({Stops:{Stop:[{extId:'3000004',depDate:'2026-12-28',depTime:'23:50:00'},{extId:'3000010',arrDate:'2026-12-28',arrTime:'23:53:00'}]}});
  };
  assert.equal((await call(path,env)).status,404);
+ assert.equal((await call('/diagnostics-f57',env)).status,404);
+ assert.equal((await run('/diagnostics-f57',{},'GET')).status,401);
+ const page=await run('/diagnostics-f57',headers,'GET');assert.equal(page.status,200);assert.ok((await page.text()).includes('Diagnose starten'));
  assert.equal((await run(path,{})).status,401);
  assert.equal((await run(path,{...headers,Origin:'https://other.example'})).status,403);
  assert.equal((await run(path,headers,'GET')).status,403);
