@@ -3,7 +3,7 @@ on:
   push:
     branches: ['release/f30-upload-workflow']
   pull_request:
-    branches: ['main', 'feature/f55-subway-integration']
+    branches: ['main', 'feature/f55-subway-integration', 'feature/f58-pragmatic-subway']
 permissions:
   contents: read
 jobs:
