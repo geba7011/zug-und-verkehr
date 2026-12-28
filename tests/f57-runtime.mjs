@@ -28,6 +28,9 @@ try{
  const detail=await run();assert.equal(detail.stopped,"INVALID_STOPS");assert.equal(detail.requests,5);
  intercept().reply(200,{Departure:[]}).delay(7000);
  const timeout=await run();assert.equal(timeout.stopped,"UPSTREAM_TIMEOUT");assert.equal(timeout.requests,1);
+ intercept().reply(200,{Departure:[row,{...row,JourneyDetailRef:{ref:"offline-reference-2"}}]}).delay(5100).times(4);
+ pool.intercept({method:"GET",path:/^\/hapi\/journeyDetail\?/}).reply(200,{Stops:{Stop:[]}}).delay(5100);
+ const deadline=await run();assert.equal(deadline.stopped,"BUDGET_OR_DEADLINE");assert.equal(deadline.requests,5);
  mock.assertNoPendingInterceptors();
  console.log("F57 workerd offline regression PASS");
 }finally{await mf.dispose();}
