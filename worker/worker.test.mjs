@@ -478,7 +478,10 @@ test('F57.10 diagnostic session authorization, bounded calls, aliases and fail c
  let calls=0,mode='normal';
  try{
  globalThis.fetch=async (url,options)=>{
-  calls++;assert.equal(options.redirect,"error");assert.ok(options.signal);
+  calls++;assert.equal(options.redirect,"manual");assert.ok(options.signal);
+  if(mode==='reject')throw new TypeError('secret-key private-reference');
+  if(mode==='timeout')throw new DOMException('secret-key','TimeoutError');
+  if(mode==='json')return new Response('secret-key invalid json');
   if(mode==='redirect')return new Response(null,{status:302,headers:{Location:'https://other.example'}});
   if(mode==='forbidden')return Response.json({}, {status:403});
   if(mode==='rate')return Response.json({}, {status:429});
@@ -506,7 +509,8 @@ test('F57.10 diagnostic session authorization, bounded calls, aliases and fail c
  assert.notEqual(d.windows[0].rows[0].alias,d.windows[1].rows[0].alias);
  assert.equal(d.validationComplete,false);assert.equal(d.detailSampleLimited,true);assert.equal(d.productFilter.status,'SKIPPED');assert.ok(!raw.includes('private-reference'));assert.ok(!raw.includes('secret-key'));
  mode='rate';calls=0;const rate=await (await run()).json();assert.equal(rate.stopped,'HTTP_429');assert.equal(calls,1);
- mode='redirect';calls=0;assert.equal((await (await run()).json()).stopped,'HTTP_302');assert.equal(calls,1);
+ mode='redirect';calls=0;const red=await (await run()).json();assert.equal(red.stopped,'REDIRECT_BLOCKED');assert.equal(red.failure.httpStatus,302);assert.equal(red.responsesReceived,1);assert.equal(calls,1);
+ for(const [m,code,received] of [['reject','FETCH_REJECTED',0],['timeout','UPSTREAM_TIMEOUT',0],['json','INVALID_JSON',1]]){mode=m;calls=0;const x=await (await run()).json();assert.equal(x.stopped,code);assert.equal(x.responsesReceived,received);assert.equal(calls,1);assert.ok(!JSON.stringify(x).includes('secret-key'));}
  mode='forbidden';calls=0;assert.equal((await (await run()).json()).stopped,'HTTP_403');assert.equal(calls,1);
  mode='cap';calls=0;const cap=await (await run()).json();assert.equal(cap.stopped,'BOARD_CAP');assert.equal(calls,1);assert.equal(cap.details.length,0);
  }finally{globalThis.fetch=original;}
