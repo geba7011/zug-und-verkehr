@@ -21,12 +21,21 @@ CASES = (
     ("RT07", "GET", "/app-f55", True, False, 200),
 )
 LIMIT = 2_000_000
+MAX_REQUESTS = 7
+
+class Budget:
+    def __init__(self):
+        self.attempts = 0
+
+    def consume(self):
+        require(self.attempts < MAX_REQUESTS)
+        self.attempts += 1
 
 def require(condition):
     if not condition:
         raise ValueError("assertion failed")
 
-def request(case, auth):
+def request(case, auth, budget):
     require(case in CASES)
     _, method, path, authenticated, diagnostic, _ = case
     headers = {"Accept-Encoding": "identity", "Cache-Control": "no-store"}
@@ -34,6 +43,7 @@ def request(case, auth):
         headers["Authorization"] = auth
     if diagnostic:
         headers.update({"Origin": ORIGIN, "X-RMV-Diagnostic": "session-v1"})
+    budget.consume()
     conn = http.client.HTTPSConnection(HOST, timeout=10, context=ssl.create_default_context())
     try:
         conn.request(method, path, body=b"" if method == "POST" else None, headers=headers)
@@ -74,13 +84,17 @@ def security(results):
             csp = h.get("content-security-policy", "")
             require(all(x in csp for x in ("default-src 'none'", "connect-src 'self'", "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'")))
 
-def run(auth, transport=request):
+def run(auth, transport=None):
+    budget = Budget()
+    if transport is None:
+        transport = lambda case, auth: request(case, auth, budget)
     results = {}
     attempts = 0
     current = "RT01"
     try:
         for case in CASES:
             current = case[0]
+            require(attempts < MAX_REQUESTS)
             attempts += 1
             result = transport(case, auth)
             validate(case, result)
