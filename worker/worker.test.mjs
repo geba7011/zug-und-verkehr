@@ -384,3 +384,28 @@ test('F55 subway preview: authorization, direction, dynamic lines and incomplete
  rows=Array.from({length:25},()=>row('U4','normal'));const capped=await (await preview()).json();assert.equal(capped.incomplete,true);assert.equal(capped.connections.length,24);
  }finally{globalThis.fetch=original;}
 });
+
+test('F55.4 ranks entire return chain, respects transfer and cutoff, and reports incomplete input',async()=>{
+ const {optimizeReturnChains}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const t=m=>Date.parse('2026-12-28T16:00:00Z')+m*60000;
+ const u=(line,dep,arr,plan=dep)=>({line,departure:{scheduledMs:t(plan),actualMs:t(dep)},arrival:{actualMs:t(arr)}});
+ const j=(line,dep,arr,home,cutoff=dep)=>({line,_dep:t(dep),_cutoff:t(cutoff),_arr:t(arr),_carStart:t(arr+5),_home:t(home)});
+ const opts={earliest:t(0),now:t(0),accessMinutes:2,transferMinutes:5};
+ const subway=[u('U4',2,5),u('U5',7,10),u('U4',1,4),u('U5',12,15,1)];
+ const rail=[j('S1',10,40,80),j('RE4',15,35,60),j('RE14',20,38,58),j('RE4',14,30,50,9)];
+ const result=optimizeReturnChains(subway,rail,opts);
+ assert.equal(result.incomplete,false);
+ assert.equal(result.choices[0].line,'RE14');
+ assert.equal(result.choices[0].subway.line,'U5');
+ assert.equal(result.choices[0]._home,t(58));
+ assert.equal(result.choices[0]._cutoff,t(7));
+ assert.ok(result.choices.every(x=>x._railCutoff>=x.subway.arrival.actualMs+5*60000));
+ assert.ok(result.choices.every(x=>x._cutoff>=t(2)));
+ assert.ok(!result.choices.some(x=>x._home===t(50)));
+ const only=optimizeReturnChains([subway[0],subway[0]],rail,opts);
+ assert.equal(only.choices.length,3);assert.ok(only.choices.every(x=>x.subway.line==='U4'));
+ assert.equal(optimizeReturnChains([],rail,opts).choices.length,0);
+ assert.equal(optimizeReturnChains(subway,rail,{...opts,incomplete:true}).incomplete,true);
+ assert.equal(optimizeReturnChains([u('U4',5,4)],rail,opts).incomplete,true);
+ assert.throws(()=>optimizeReturnChains(subway,rail,{...opts,transferMinutes:-1}),/INVALID_CHAIN_INPUT/);
+});
