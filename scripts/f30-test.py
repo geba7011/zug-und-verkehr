@@ -56,6 +56,12 @@ class GuardTests(unittest.TestCase):
         self.assertNotIn("wrangler",pre)
         self.assertNotIn("PREVIEW_AUTH_PASSWORD",pre)
         self.assertIn("github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-F54-PROBE-NO-DEPLOY'",w)
+    def test_f54_source_pins(self):
+        w=(p.parent/".github/workflows/staged-worker-upload.yml").read_text()
+        self.assertEqual(w.count("35151cb537df95597b4b674547cc9cc15d2ec5c9"),2)
+        self.assertIn('test "$(git hash-object worker/worker.js)" = 27b042d644dffe745c499738551eae8f0c5cdb20',w)
+        self.assertNotIn("UPLOAD-0.9.4-FINAL-NO-DEPLOY",w)
+        self.assertIn("environment: staged-worker-upload",w)
     def test_previous_production_rejected(self):
         self.assertEqual(g.EXPECTED,"a465a9bc-96f6-4280-9ac8-112306c2d694")
         self.d["result"]["deployments"][0]["versions"][0]["version_id"]="0e8c9a0d-8576-4ed5-b6f7-9c577bdf86fd"
