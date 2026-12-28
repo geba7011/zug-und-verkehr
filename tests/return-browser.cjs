@@ -81,8 +81,8 @@ async function f55(){
  assert.match(await page.locator("#returnRecommendation").innerText(),/RE4/);
  assert.match(await page.locator("#returnCountdown").innerText(),/12 Min/);
  await page.locator("summary").filter({hasText:"Alternative Zugverbindungen"}).click();
- const buttons=page.locator("[data-return-index]");assert.equal(await buttons.count(),3);
- await buttons.nth(2).click();assert.match(await page.locator("#returnHome").innerText(),/18:30/);
+ const buttons=page.locator("[data-return-index]");assert.equal(await buttons.count(),2);assert.match(await buttons.nth(0).innerText(),/U-Bahn ab 17:22/);assert.match(await buttons.nth(1).innerText(),/U-Bahn ab 17:12/);
+ await buttons.nth(1).click();assert.match(await page.locator("#returnHome").innerText(),/18:30/);assert.match(await page.locator("#returnCountdown").innerText(),/2 Min/);assert.match(await page.locator("#returnRecommendation").innerText(),/Echtzeitdaten teilweise oder vollständig nicht verfügbar/);await buttons.nth(0).click();assert.match(await page.locator("#returnCountdown").innerText(),/12 Min/);
  onlyU4=true;await page.locator("#returnCheck").click();await page.locator("#returnHome").waitFor();assert.match(await page.locator("#returnRecommendation").innerText(),/U4/);
  incomplete=true;await page.locator("#returnCheck").click();await page.getByText("U-Bahn-Daten unvollständig",{exact:false}).waitFor();assert.equal(await page.locator("#returnHome").count(),0);
  console.log("F55 browser integrated return chain PASS");
