@@ -417,15 +417,15 @@ test('F55.5 isolated preview frontend contains integrated return chain and prese
  assert.equal((await req('/app-f55',false)).status,401);
  const response=await req('/app-f55');assert.equal(response.status,200);
  const html=await response.text();
- assert.match(html,/0\.9\.6-dev4/);
+ assert.match(html,/0\.9\.6-dev5/);
  assert.match(html,/id="transferBuffer"/);
  assert.match(html,/getJson\("\/rmv-subway",start,deadline\)/);
- assert.match(html,/optimizeReturnChains\(eligible,forecasts/);
+ assert.match(html,/optimizeReturnChains\(feeders,forecasts/);
  assert.match(html,/returnWindows\(railEarliest\)/);
  assert.match(html,/Gesamt ab U-Bahn-Abfahrt/);
  const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).filter(x=>x.trim());
  assert.ok(scripts.length);for(const script of scripts)new Function(script);
- const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev4/);
+ const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev5/);
 });
 
  test('F56 unique rail journeys retain latest safe feeder and distinct departures',async()=>{
@@ -453,4 +453,17 @@ test('F56.1 rail identity preserves collisions and stable schedule fallback',asy
  const u={line:'U4',departure:{scheduledMs:t(25),actualMs:t(25)},arrival:{actualMs:t(28)}};
  assert.equal(optimizeReturnChains([u,u],[base,base,other,match,op],{earliest:t(0),now:t(0)}).choices.length,4);
  const html=JSON.parse(source.match(/^const F55_HTML = (".*");$/m)[1]);assert.ok(html.includes(railIdentity.toString()));assert.equal((html.match(/const key=railIdentity\(j\);/g)||[]).length,2);
+});
+
+test('F57 bounded overlapping feeder windows and late safe connections',async()=>{
+ const {subwayWindowStarts,optimizeReturnChains}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const t=m=>Date.parse('2026-12-28T22:30:00Z')+m*60000;
+ assert.deepEqual(subwayWindowStarts(t(0),t(90),10),[t(29),t(58)]);
+ assert.deepEqual(subwayWindowStarts(t(0),t(38),10),[]);
+ assert.throws(()=>subwayWindowStarts(t(0),t(180),10),/Abfragelimit/);
+ const u=(d,a)=>({line:'U4',departure:{scheduledMs:t(d),actualMs:t(d)},arrival:{actualMs:t(a)}});
+ const j=(d)=>({line:'S1',_dep:t(d),_cutoff:t(d),_arr:t(d+30),_carStart:t(d+35),_home:t(d+55)});
+ const result=optimizeReturnChains([u(12,15),u(42,45),u(72,75)],[j(30),j(60),j(90)],{earliest:t(0),now:t(0),transferMinutes:10});
+ assert.deepEqual(result.choices.map(x=>x._start),[t(12),t(42),t(72)]);
+ const html=JSON.parse(source.match(/^const F55_HTML = (".*");$/m)[1]);assert.ok(html.includes(subwayWindowStarts.toString()));
 });
