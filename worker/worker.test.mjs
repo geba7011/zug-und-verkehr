@@ -417,7 +417,7 @@ test('F55.5 isolated preview frontend contains integrated return chain and prese
  assert.equal((await req('/app-f55',false)).status,401);
  const response=await req('/app-f55');assert.equal(response.status,200);
  const html=await response.text();
- assert.match(html,/0\.9\.6-dev3/);
+ assert.match(html,/0\.9\.6-dev4/);
  assert.match(html,/id="transferBuffer"/);
  assert.match(html,/getJson\("\/rmv-subway",start,deadline\)/);
  assert.match(html,/optimizeReturnChains\(eligible,forecasts/);
@@ -425,7 +425,7 @@ test('F55.5 isolated preview frontend contains integrated return chain and prese
  assert.match(html,/Gesamt ab U-Bahn-Abfahrt/);
  const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).filter(x=>x.trim());
  assert.ok(scripts.length);for(const script of scripts)new Function(script);
- const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev3/);
+ const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev4/);
 });
 
  test('F56 unique rail journeys retain latest safe feeder and distinct departures',async()=>{
@@ -439,3 +439,18 @@ test('F55.5 isolated preview frontend contains integrated return chain and prese
  assert.equal(result.choices.length,3);assert.deepEqual(result.choices.map(x=>x._home),[t(84),t(94),t(96)]);assert.equal(result.choices[0]._start,t(25));assert.equal(result.choices[2]._start,t(29));
  assert.ok(result.choices.every(x=>x.subway.arrival.actualMs+600000<=x._railCutoff));
  });
+
+test('F56.1 rail identity preserves collisions and stable schedule fallback',async()=>{
+ const {railIdentity,optimizeReturnChains}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const t=m=>Date.parse('2026-12-28T16:00:00Z')+m*60000;
+ const base={line:'RE14',operator:'DB',productNumber:'123',rmvMatchId:'a',departure:{scheduledDate:'2026-12-28',scheduled:'17:38'},arrival:{scheduledDate:'2026-12-28',scheduled:'17:58'},_dep:t(38),_cutoff:t(38),_arr:t(58),_carStart:t(63),_home:t(84)};
+ const other={...base,productNumber:'124'},match={...base,rmvMatchId:'b'},op={...base,operator:'other'};
+ assert.equal(new Set([base,other,match,op].map(railIdentity)).size,4);
+ assert.equal(railIdentity(base),railIdentity({...base,_dep:t(39),_arr:t(59)}));
+ const fallback={...base,productNumber:null,rmvMatchId:null,operator:null};assert.equal(railIdentity(fallback),railIdentity({...fallback,productNumber:undefined,rmvMatchId:'',operator:''}));
+ assert.notEqual(railIdentity(fallback),railIdentity({...fallback,departure:{...fallback.departure,scheduledDate:'2026-12-29'}}));
+ assert.notEqual(railIdentity({line:'RE14',_dep:t(38),_arr:t(58)}),railIdentity({line:'RE14',_dep:t(39),_arr:t(59)}));
+ const u={line:'U4',departure:{scheduledMs:t(25),actualMs:t(25)},arrival:{actualMs:t(28)}};
+ assert.equal(optimizeReturnChains([u,u],[base,base,other,match,op],{earliest:t(0),now:t(0)}).choices.length,4);
+ const html=JSON.parse(source.match(/^const F55_HTML = (".*");$/m)[1]);assert.ok(html.includes(railIdentity.toString()));assert.equal((html.match(/const key=railIdentity\(j\);/g)||[]).length,2);
+});
