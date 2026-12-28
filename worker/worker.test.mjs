@@ -477,8 +477,10 @@ test('F57.10 diagnostic session authorization, bounded calls, aliases and fail c
  const run=(p=path,h=headers,method='POST')=>worker.fetch(new Request(origin+p,{method,headers:h}),env);
  let calls=0,mode='normal';
  try{
- globalThis.fetch=async url=>{
-  calls++;
+ globalThis.fetch=async (url,options)=>{
+  calls++;assert.equal(options.redirect,"error");assert.ok(options.signal);
+  if(mode==='redirect')return new Response(null,{status:302,headers:{Location:'https://other.example'}});
+  if(mode==='forbidden')return Response.json({}, {status:403});
   if(mode==='rate')return Response.json({}, {status:429});
   if(url.pathname.endsWith('/departureBoard')){
    const date=url.searchParams.get('date');
@@ -494,14 +496,18 @@ test('F57.10 diagnostic session authorization, bounded calls, aliases and fail c
  assert.equal((await run(path,{...headers,Origin:'https://other.example'})).status,403);
  assert.equal((await run(path,headers,'GET')).status,403);
  assert.equal((await run(path+'&products=8')).status,400);
+ assert.equal((await run(path+'&date=2026-12-29')).status,400);
+ assert.equal((await run(path+'&time=12:00')).status,400);
  assert.equal(calls,0);
  const res=await run();assert.equal(res.status,200);assert.equal(res.headers.get('Cache-Control'),'no-store');
  const raw=await res.text(),d=JSON.parse(raw);
  assert.equal(d.requests,12);assert.equal(calls,12);assert.equal(d.windows.length,4);assert.equal(d.details.length,8);
  assert.equal(d.windows[1].date,'2026-12-29');assert.equal(d.windows[0].rows[0].alias,d.windows[3].rows[0].alias);
  assert.notEqual(d.windows[0].rows[0].alias,d.windows[1].rows[0].alias);
- assert.equal(d.productFilter.status,'SKIPPED');assert.ok(!raw.includes('private-reference'));assert.ok(!raw.includes('secret-key'));
+ assert.equal(d.validationComplete,false);assert.equal(d.detailSampleLimited,true);assert.equal(d.productFilter.status,'SKIPPED');assert.ok(!raw.includes('private-reference'));assert.ok(!raw.includes('secret-key'));
  mode='rate';calls=0;const rate=await (await run()).json();assert.equal(rate.stopped,'HTTP_429');assert.equal(calls,1);
+ mode='redirect';calls=0;assert.equal((await (await run()).json()).stopped,'HTTP_302');assert.equal(calls,1);
+ mode='forbidden';calls=0;assert.equal((await (await run()).json()).stopped,'HTTP_403');assert.equal(calls,1);
  mode='cap';calls=0;const cap=await (await run()).json();assert.equal(cap.stopped,'BOARD_CAP');assert.equal(calls,1);assert.equal(cap.details.length,0);
  }finally{globalThis.fetch=original;}
 });
