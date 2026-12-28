@@ -469,3 +469,36 @@ test('F57 bounded overlapping feeder windows and late safe connections',async()=
  assert.deepEqual(result.choices.map(x=>x._start),[t(12),t(42),t(72)]);
  const html=JSON.parse(source.match(/^const F55_HTML = (".*");$/m)[1]);assert.ok(html.includes(subwayWindowStarts.toString()));
 });
+
+test('F57.10 diagnostic session authorization, bounded calls, aliases and fail closed',async()=>{
+ const original=globalThis.fetch,env={RMV_ACCESS_ID:'secret-key',PREVIEW_AUTH_USER:'test',PREVIEW_AUTH_PASSWORD:'test-password-at-least-24-chars'};
+ const origin='https://preview.example.com',path='/rmv-subway-diagnostics?date=2026-12-28&time=23:45';
+ const headers={Authorization:'Basic '+Buffer.from(env.PREVIEW_AUTH_USER+':'+env.PREVIEW_AUTH_PASSWORD).toString('base64'),Origin:origin,'X-RMV-Diagnostic':'session-v1'};
+ const run=(p=path,h=headers,method='POST')=>worker.fetch(new Request(origin+p,{method,headers:h}),env);
+ let calls=0,mode='normal';
+ try{
+ globalThis.fetch=async url=>{
+  calls++;
+  if(mode==='rate')return Response.json({}, {status:429});
+  if(url.pathname.endsWith('/departureBoard')){
+   const date=url.searchParams.get('date');
+   return Response.json({Departure:Array.from({length:mode==='cap'?50:12},(_,i)=>({ProductAtStop:{name:'U4'},date,time:'23:50:00',JourneyDetailRef:{ref:'private-reference-'+i},extra:'secret-key'}))});
+  }
+  return Response.json({Stops:{Stop:[{extId:'3000004',depDate:'2026-12-28',depTime:'23:50:00'},{extId:'3000010',arrDate:'2026-12-28',arrTime:'23:53:00'}]}});
+ };
+ assert.equal((await call(path,env)).status,404);
+ assert.equal((await run(path,{})).status,401);
+ assert.equal((await run(path,{...headers,Origin:'https://other.example'})).status,403);
+ assert.equal((await run(path,headers,'GET')).status,403);
+ assert.equal((await run(path+'&products=8')).status,400);
+ assert.equal(calls,0);
+ const res=await run();assert.equal(res.status,200);assert.equal(res.headers.get('Cache-Control'),'no-store');
+ const raw=await res.text(),d=JSON.parse(raw);
+ assert.equal(d.requests,12);assert.equal(calls,12);assert.equal(d.windows.length,4);assert.equal(d.details.length,8);
+ assert.equal(d.windows[1].date,'2026-12-29');assert.equal(d.windows[0].rows[0].alias,d.windows[3].rows[0].alias);
+ assert.notEqual(d.windows[0].rows[0].alias,d.windows[1].rows[0].alias);
+ assert.equal(d.productFilter.status,'SKIPPED');assert.ok(!raw.includes('private-reference'));assert.ok(!raw.includes('secret-key'));
+ mode='rate';calls=0;const rate=await (await run()).json();assert.equal(rate.stopped,'HTTP_429');assert.equal(calls,1);
+ mode='cap';calls=0;const cap=await (await run()).json();assert.equal(cap.stopped,'BOARD_CAP');assert.equal(calls,1);assert.equal(cap.details.length,0);
+ }finally{globalThis.fetch=original;}
+});
