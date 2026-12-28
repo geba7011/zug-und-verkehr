@@ -126,3 +126,10 @@ Dev.3 preview 503b4894: T03 success 20:12 S1, home 21:06; six boards 517 raw/14 
 - Live preview first attempt timed out on all six boards; production succeeded one minute later. API base and request logic identical. Retry succeeded at 23:52 CET; root cause unconfirmed.
 - User accepted iPhone screenshot: S1 17:12 Frankfurt Hbf tief platform 103, Hochheim 17:40 platform 1, car 17:45, home 18:09, total 57 min. Native iPad and live alternative switching not independently checked in this release.
 - User authorized frontend publication; no Worker activation. Final production verification pending.
+
+
+## F60 – 0.9.6 release candidate
+- Based on accepted dev8 0c5112a459fa2b16eb9935657f3900f5daf8cb85; production main base be5069f0f5623706c336f6714fbeb8047a28b848.
+- Integrate tested subway handler into production API with existing CORS contract; preserve authenticated preview and exclude dev diagnostics. Keep legacy wire versions and existing timeout budgets.
+- Promote dev8 frontend to index.html with production API origin and 0.9.6 label. Partial coverage warning retained.
+- Offline regression pending; no merge, upload, deployment or live requests. Release sequencing requires backend availability before frontend publication.
