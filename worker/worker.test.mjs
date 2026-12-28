@@ -347,3 +347,57 @@ test('F47 compact board preserves raw cap and signs only relevant rows',async()=
  assert.equal(d.rawCount,102);assert.equal(d.limitReached,true);assert.equal(d.result.Departure.length,1);assert.ok(d.result.Departure[0].journeyToken);assert.equal(d.backendRelease,'0.7.7');
  }finally{globalThis.fetch=original;}
 });
+
+test('F55 subway preview: authorization, direction, dynamic lines and incomplete results',async()=>{
+ const original=globalThis.fetch;
+ const env={RMV_ACCESS_ID:'dummy',PREVIEW_AUTH_USER:'test',PREVIEW_AUTH_PASSWORD:'test-password-at-least-24-chars'};
+ const path='/rmv-subway?date=2026-12-28&time=17:00';
+ const preview=(p=path,auth=true)=>worker.fetch(new Request('https://preview.example.com'+p,{headers:auth?{Authorization:'Basic '+Buffer.from(env.PREVIEW_AUTH_USER+':'+env.PREVIEW_AUTH_PASSWORD).toString('base64')}:{} }),env);
+ const date='2026-12-28';
+ const row=(line,ref,extra={})=>({ProductAtStop:{name:line},date,time:'17:02:00',JourneyDetailRef:{ref},...extra});
+ const from={extId:'3000004',depDate:date,depTime:'17:02:00'};
+ const to={extId:'3000010',arrDate:date,arrTime:'17:05:00'};
+ let rows=[row('U4','normal'),row('U5','realtime'),row('U4','reverse'),row('U4','cancelled',{cancelled:true}),row('U5','blocked'),row('S1','other')];
+ let calls=0;
+ try{
+ globalThis.fetch=async url=>{
+  calls++;
+  if(url.pathname.endsWith('/departureBoard')){assert.equal(url.searchParams.get('id'),'3000004');return Response.json({Departure:rows});}
+  const ref=url.searchParams.get('id');
+  if(ref==='error')return Response.json({}, {status:500});
+  const stops=ref==='reverse'?[to,from]:ref==='blocked'?[{...from,boarding:false},to]:ref==='realtime'?[{...from,rtDepDate:date,rtDepTime:'17:03:00'},{...to,rtArrDate:date,rtArrTime:'17:06:00'}]:[from,to];
+  return Response.json({Stops:{Stop:stops}});
+ };
+ assert.equal((await call('/rmv-subway?date=2026-02-30&time=17:00',env)).status,400);
+ assert.equal((await preview(path,false)).status,401);
+ assert.equal((await preview('/rmv-subway?date=2026-02-30&time=17:00')).status,400);
+ assert.equal(calls,0);
+ const res=await call(path,env);assert.equal(res.status,200);assert.equal(res.headers.get('Access-Control-Allow-Origin'),'*');
+ const d=await res.json();assert.equal(d.version,'0.7.8-f55-dev1');assert.equal(d.incomplete,false);
+ assert.deepEqual(d.connections.map(x=>x.line),['U4','U5']);
+ assert.equal(d.connections[0].departure.source,'schedule');
+ assert.equal(d.connections[1].arrival.source,'realtime');
+ assert.equal(d.connections[1].arrival.actual,'17:06:00');
+ const successfulFetch=globalThis.fetch;
+ const originalTimeout=AbortSignal.timeout;
+ const budgets=[];
+ try{
+  AbortSignal.timeout=ms=>{budgets.push(ms);return originalTimeout(ms);};
+  rows=[row('U4','normal')];
+  const beforeBudget=calls;
+  assert.equal((await preview()).status,200);
+  assert.deepEqual(budgets,[10000,6000]);
+  assert.equal(calls-beforeBudget,2);
+  globalThis.fetch=async (url,options)=>{calls++;assert.equal(url.pathname.endsWith('/departureBoard'),true);assert.equal(options.redirect,undefined);throw new DOMException('synthetic timeout','TimeoutError');};
+  const beforeTimeout=calls;
+  const timed=await preview();assert.equal(timed.status,504);assert.deepEqual(await timed.json(),{code:"UPSTREAM_TIMEOUT"});assert.equal(calls-beforeTimeout,1);
+ }finally{AbortSignal.timeout=originalTimeout;globalThis.fetch=successfulFetch;}
+ rows=[row('U4','normal')];
+ const only=await (await preview()).json();assert.equal(only.incomplete,false);assert.deepEqual(only.connections.map(x=>x.line),['U4']);
+ rows=[row('U4','error'),row('U5','normal')];const failed=await (await preview()).json();assert.equal(failed.incomplete,true);assert.equal(failed.detailErrors,1);assert.deepEqual(failed.connections.map(x=>x.line),['U5']);
+ rows=[row('U4','normal'),...Array.from({length:49},()=>row('U1','normal'))];const rawCapped=await (await preview()).json();assert.equal(rawCapped.incomplete,true);assert.equal(rawCapped.rawCount,50);assert.equal(rawCapped.detailRequests,1);assert.equal(rawCapped.connections.length,1);
+ rows=Array.from({length:24},()=>row('U4','normal'));const before=calls;const reused=await (await preview()).json();assert.equal(calls-before,2);assert.equal(reused.detailRequests,1);assert.equal(reused.connections.length,24);assert.equal(reused.incomplete,false);
+ rows=Array.from({length:25},()=>row('U4','normal'));const capped=await (await preview()).json();assert.equal(capped.incomplete,true);assert.equal(capped.connections.length,24);assert.equal(capped.detailRequests,1);
+ }finally{globalThis.fetch=original;}
+});
+
