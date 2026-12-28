@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const require=createRequire(new URL("../release-tools/package.json",import.meta.url));
-const {Miniflare,createFetchMock}=require("miniflare");
-const mock=createFetchMock();mock.disableNetConnect();
+const {Miniflare}=require("miniflare");
+const {MockAgent}=require("undici");
+const mock=new MockAgent();mock.disableNetConnect();
 const pool=mock.get("https://www.rmv.de");
 const mf=new Miniflare({modules:true,scriptPath:"worker/worker.js",compatibilityDate:"2026-12-19",bindings:{RMV_ACCESS_ID:"offline-secret",PREVIEW_AUTH_USER:"test",PREVIEW_AUTH_PASSWORD:"test-password-at-least-24-chars"},fetchMock:mock});
 const origin="https://preview.example.com",path="/rmv-subway-diagnostics?date=2026-12-29&time=07:30";
@@ -21,6 +22,12 @@ try{
  intercept().reply(200,{});assert.equal((await run()).stopped,"INVALID_BOARD");
  intercept().reply(200,{Departure:Array.from({length:50},()=>({}))});const cap=await run();assert.equal(cap.stopped,"BOARD_CAP");assert.equal(cap.requests,1);
  intercept().reply(200,{Departure:[]}).times(4);const ok=await run();assert.equal(ok.complete,true);assert.equal(ok.requests,4);assert.equal(ok.responsesReceived,4);assert.equal(ok.windows.length,4);
+ const row={ProductAtStop:{name:"U4"},date:"2026-12-29",time:"07:35:00",JourneyDetailRef:{ref:"offline-reference"}};
+ intercept().reply(200,{Departure:[row]}).times(4);
+ pool.intercept({method:"GET",path:/^\/hapi\/journeyDetail\?/}).reply(200,{});
+ const detail=await run();assert.equal(detail.stopped,"INVALID_STOPS");assert.equal(detail.requests,5);
+ intercept().reply(200,{Departure:[]}).delay(7000);
+ const timeout=await run();assert.equal(timeout.stopped,"UPSTREAM_TIMEOUT");assert.equal(timeout.requests,1);
  mock.assertNoPendingInterceptors();
  console.log("F57 workerd offline regression PASS");
 }finally{await mf.dispose();}
