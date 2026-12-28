@@ -126,3 +126,9 @@ Dev.3 preview 503b4894: T03 success 20:12 S1, home 21:06; six boards 517 raw/14 
 - Live preview first attempt timed out on all six boards; production succeeded one minute later. API base and request logic identical. Retry succeeded at 23:52 CET; root cause unconfirmed.
 - User accepted iPhone screenshot: S1 17:12 Frankfurt Hbf tief platform 103, Hochheim 17:40 platform 1, car 17:45, home 18:09, total 57 min. Native iPad and live alternative switching not independently checked in this release.
 - User authorized frontend publication; no Worker activation. Final production verification pending.
+
+
+## 2026-12-28 — F55 subway integration
+- F54 live evidence: PR #27 comment 8153900792; two U4 samples passed; U5 live skipped per user-reported timetable change.
+- F55 dev1 PR #30, commit f522170: Central CI run 52318737426 SUCCESS (12 guard, 20 backend, 80 frontend tests; zero failures; npm audit zero vulnerabilities). Browser job 161807699714 SUCCESS in run 52318737339.
+- F55.4 commits 00df4c7 and ed7799d: pure return-chain optimizer and mocked tests; rank by earliest home arrival, conservative departure cutoff, transfer buffer, dynamic U4/U5, deduplication and incomplete flag. Default transfer 10 min pending UI confirmation. Integration into frontend and live validation pending; CI for new commits pending. No merge/upload/deployment authorized. Production NO-GO.
