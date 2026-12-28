@@ -381,7 +381,7 @@ test('F55 subway preview: authorization, direction, dynamic lines and incomplete
  rows=[row('U4','normal')];
  const only=await (await preview()).json();assert.equal(only.incomplete,false);assert.deepEqual(only.connections.map(x=>x.line),['U4']);
  rows=[row('U4','error')];const failed=await (await preview()).json();assert.equal(failed.incomplete,true);assert.equal(failed.detailErrors,1);
- rows=Array.from({length:50},()=>row('U4','normal'));const rawCapped=await (await preview()).json();assert.equal(rawCapped.incomplete,true);assert.equal(rawCapped.rawCount,50);
+ rows=Array.from({length:50},()=>row('U1','normal'));const rawCapped=await (await preview()).json();assert.equal(rawCapped.incomplete,true);assert.equal(rawCapped.rawCount,50);
  rows=Array.from({length:25},()=>row('U4','normal'));const capped=await (await preview()).json();assert.equal(capped.incomplete,true);assert.equal(capped.connections.length,24);
  }finally{globalThis.fetch=original;}
 });
