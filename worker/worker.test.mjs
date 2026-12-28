@@ -417,7 +417,7 @@ test('F55.5 isolated preview frontend contains integrated return chain and prese
  assert.equal((await req('/app-f55',false)).status,401);
  const response=await req('/app-f55');assert.equal(response.status,200);
  const html=await response.text();
- assert.match(html,/0\.9\.6-dev2/);
+ assert.match(html,/0\.9\.6-dev3/);
  assert.match(html,/id="transferBuffer"/);
  assert.match(html,/getJson\("\/rmv-subway",start,deadline\)/);
  assert.match(html,/optimizeReturnChains\(eligible,forecasts/);
@@ -425,5 +425,17 @@ test('F55.5 isolated preview frontend contains integrated return chain and prese
  assert.match(html,/Gesamt ab U-Bahn-Abfahrt/);
  const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).filter(x=>x.trim());
  assert.ok(scripts.length);for(const script of scripts)new Function(script);
- const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev2/);
+ const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev3/);
 });
+
+ test('F56 unique rail journeys retain latest safe feeder and distinct departures',async()=>{
+ const {optimizeReturnChains}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+ const t=m=>Date.parse('2026-12-28T16:00:00Z')+m*60000;
+ const u=(line,d,a,p=d)=>({line,departure:{scheduledMs:t(p),actualMs:t(d)},arrival:{actualMs:t(a)}});
+ const j=(line,d,a,h)=>({line,_dep:t(d),_cutoff:t(d),_arr:t(a),_carStart:t(a+5),_home:t(h)});
+ const opts={earliest:t(0),now:t(0),transferMinutes:10};
+ const rails=[j('RE14',38,58,84),j('S1',42,70,96),j('RE14',48,68,94)];
+ const result=optimizeReturnChains([u('U4',10,13),u('U4',15,18),u('U4',20,23),u('U4',25,28),u('U5',29,32),u('U5',30,33,12)],rails,opts);
+ assert.equal(result.choices.length,3);assert.deepEqual(result.choices.map(x=>x._home),[t(84),t(94),t(96)]);assert.equal(result.choices[0]._start,t(25));assert.equal(result.choices[2]._start,t(29));
+ assert.ok(result.choices.every(x=>x.subway.arrival.actualMs+600000<=x._railCutoff));
+ });
