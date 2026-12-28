@@ -259,12 +259,48 @@ function previewDenied(status) {
   return new Response("Preview access denied", {status, headers});
 }
 
+function probeJson(data, status = 200) {
+  return new Response(JSON.stringify(data), {status, headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.hostname === PRODUCTION_HOST && url.pathname === "/rmv-subway-test") return probeJson({error:"Endpoint nicht gefunden",version:VERSION},404);
     if (url.hostname === PRODUCTION_HOST) return application.fetch(request, env);
     if (url.protocol !== "https:") return previewDenied(403);
     if (!await previewAuthorized(request, env)) return previewDenied(401);
+    if (request.method === "GET" && url.pathname === "/rmv-subway-test") {
+      try {
+        if (!env.RMV_ACCESS_ID) return probeJson({code:"RMV_ACCESS_MISSING"},500);
+        const date=url.searchParams.get("date"), time=url.searchParams.get("time");
+        if (!validDate(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time||"")) return probeJson({code:"INVALID_DATE_TIME"},400);
+        const board=new URL(RMV_API_BASE+"/departureBoard");
+        for(const [k,v] of Object.entries({accessId:env.RMV_ACCESS_ID,id:"3000004",date,time,duration:"30",maxJourneys:"100",rtMode:"SERVER_DEFAULT",format:"json"})) board.searchParams.set(k,v);
+        const response=await upstream(board,"rmv.subway.board");
+        if(!response.ok)return probeJson({code:"SUBWAY_BOARD_FAILED",httpStatus:response.status},502);
+        const data=await response.json();
+        if(!Array.isArray(data.Departure))return probeJson({code:"INVALID_SUBWAY_BOARD"},502);
+        const rows=data.Departure.filter(x=>["U4","U5"].includes(getDepartureLine(x)));
+        const connections=[];
+        for(const item of rows.slice(0,8)){
+          const entry={line:getDepartureLine(item),stationId:item.stopExtId,direction:item.direction,date:item.date,time:item.time,rtDate:item.rtDate??null,rtTime:item.rtTime??null,cancelled:item.cancelled??null,partCancelled:item.partCancelled??null};
+          try{
+            const ref=item.JourneyDetailRef?.ref;
+            if(typeof ref!=="string"||!ref||ref.length>4096)throw Error("INVALID_REFERENCE");
+            const detail=new URL(RMV_API_BASE+"/journeyDetail");
+            for(const [k,v] of Object.entries({accessId:env.RMV_ACCESS_ID,id:ref,date:item.date,format:"json"}))detail.searchParams.set(k,v);
+            const dr=await upstream(detail,"rmv.subway.detail");
+            if(!dr.ok)throw Error("DETAIL_HTTP_"+dr.status);
+            const d=await dr.json();
+            if(!Array.isArray(d.Stops?.Stop))throw Error("INVALID_STOPS");
+            entry.stops=d.Stops.Stop.map(s=>({name:s.name,extId:s.extId,depDate:s.depDate,depTime:s.depTime,arrDate:s.arrDate,arrTime:s.arrTime,rtDepDate:s.rtDepDate,rtDepTime:s.rtDepTime,rtArrDate:s.rtArrDate,rtArrTime:s.rtArrTime,cancelled:s.cancelled,boarding:s.boarding,alighting:s.alighting}));
+          }catch(e){entry.detailError=e.message;}
+          connections.push(entry);
+        }
+        return probeJson({probeVersion:"0.7.8-dev2",stationId:"3000004",rawCount:data.Departure.length,relevantCount:rows.length,limitReached:data.Departure.length>=100,detailLimit:8,connections});
+      }catch(e){return probeJson({code:"SUBWAY_PROBE_FAILED",stage:e.stage??"processing"},502);}
+    }
     if (request.method === "GET" && ["/app","/tests"].includes(url.pathname)) {
       return new Response(url.pathname === "/tests" ? INTEGRATION_HTML : PREVIEW_HTML, {headers:{
         "Content-Type":"text/html; charset=utf-8",
