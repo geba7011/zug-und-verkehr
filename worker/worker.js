@@ -282,6 +282,8 @@ export default {
         const rows=data.Departure.filter(x=>["U4","U5"].includes(getDepartureLine(x))&&explicitFlag(x.cancelled)!==true);
         const limit=24, connections=[], detailCache=new Map();
         let errors=0;
+        // A capped board cannot establish complete coverage; do not spend detail quota on it.
+        if(data.Departure.length>=50||rows.length>limit)return reply({version:"0.7.8-f55-dev1",connections:[],rawCount:data.Departure.length,relevantCount:rows.length,detailLimit:limit,detailRequests:0,detailErrors:0,incomplete:true});
         for(let i=0;i<Math.min(rows.length,limit);i+=4){
           await Promise.all(rows.slice(i,Math.min(i+4,limit)).map(async item=>{
             try {
