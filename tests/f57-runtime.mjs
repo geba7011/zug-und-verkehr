@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const require=createRequire(new URL("../release-tools/package.json",import.meta.url));
-const {Miniflare}=require("miniflare");
+const {Miniflare,convertV4MiniflareOptions}=require("miniflare");
 const {MockAgent}=require("undici");
 const mock=new MockAgent();mock.disableNetConnect();
 const pool=mock.get("https://www.rmv.de");
-const mf=new Miniflare({modules:true,scriptPath:"worker/worker.js",compatibilityDate:"2026-12-19",bindings:{RMV_ACCESS_ID:"offline-secret",PREVIEW_AUTH_USER:"test",PREVIEW_AUTH_PASSWORD:"test-password-at-least-24-chars"},fetchMock:mock});
+const mf=new Miniflare(convertV4MiniflareOptions({modules:true,scriptPath:"worker/worker.js",compatibilityDate:"2026-12-19",bindings:{RMV_ACCESS_ID:"offline-secret",PREVIEW_AUTH_USER:"test",PREVIEW_AUTH_PASSWORD:"test-password-at-least-24-chars"},outboundService:async request=>{const {fetch}=require("undici");return fetch(request.url,{method:request.method,dispatcher:mock,redirect:"manual"});}}));
 const origin="https://preview.example.com",path="/rmv-subway-diagnostics?date=2026-12-29&time=07:30";
 const headers={Authorization:"Basic "+Buffer.from("test:test-password-at-least-24-chars").toString("base64"),Origin:origin,"X-RMV-Diagnostic":"session-v1"};
 const intercept=()=>pool.intercept({method:"GET",path:/^\/hapi\/departureBoard\?/});
