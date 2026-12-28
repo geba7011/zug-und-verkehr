@@ -11,7 +11,7 @@ on:
         default: preflight
         required: true
       confirmation:
-        description: 'For upload only: UPLOAD-F58-DEV7-NO-DEPLOY'
+        description: 'For upload only: UPLOAD-F59-DEV8-NO-DEPLOY'
         required: false
         type: string
 permissions:
@@ -35,7 +35,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 scripts/f30-guard.py
   upload:
-    if: github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-F58-DEV7-NO-DEPLOY'
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'upload' && inputs.confirmation == 'UPLOAD-F59-DEV8-NO-DEPLOY'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: staged-worker-upload
@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 9d242f43a434c79c4f2bba8bc9a9c52bf04e5f6b
+          ref: 0c5112a459fa2b16eb9935657f3900f5daf8cb85
           path: release-source
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -55,8 +55,8 @@ jobs:
       - name: Verify tested source
         working-directory: release-source
         run: |
-          test "$(git rev-parse HEAD)" = 9d242f43a434c79c4f2bba8bc9a9c52bf04e5f6b
-          test "$(git hash-object worker/worker.js)" = 871e5ee907d45b2593f1f02af71204c6807e6e53
+          test "$(git rev-parse HEAD)" = 0c5112a459fa2b16eb9935657f3900f5daf8cb85
+          test "$(git hash-object worker/worker.js)" = 19f19feda9569d55cae3beaec968f455e793f4f3
           node --test worker/worker.test.mjs
           node --test tests/frontend.test.mjs
       - name: Install locked Wrangler
