@@ -127,3 +127,24 @@ test("F48 future return countdown and access cutoff",()=>{const j={_dep:stamp("2
 test("F48 selection uses same route for card and map",()=>{const j={line:"S1",_dep:stamp("21:12"),_arr:stamp("21:40"),_carStart:stamp("21:45"),_home:stamp("22:06"),departure:{},arrival:{},_route:{travelTimeSeconds:1201}};const a=context.logic.returnSelection(j);assert.equal(a.route,j._route);assert.match(a.html,/Autofahrt ca. 21 Min/);const b=context.logic.returnSelection({...j,_route:{travelTimeSeconds:1199},_home:stamp("22:05")});assert.match(b.html,/Autofahrt ca. 20 Min/);assert.equal(context.logic.routeDriveMinutes(b.route),20);assert.match(b.html,/22:05 Uhr/);});
 
 test("F53 return card highlights train, platforms and midnight dates",()=>{const j={line:"S1",_dep:stamp("21:12"),_arr:stamp("21:40"),_carStart:stamp("21:45"),_home:stamp("22:06"),departure:{stationId:"3007010",platform:"102",platformChanged:true,delayMinutes:3},arrival:{platform:"1",delayMinutes:0},_route:{travelTimeSeconds:1201}};const h=context.logic.returnSelection(j).html;for(const value of ["Frankfurt Hbf tief","Gleis 102","Gleisänderung","28 Min. Zugfahrt","+3 Min. Verspätung","21:12 Uhr","22:06 Uhr"])assert.ok(h.includes(value),value);const midnight={...j,_dep:Date.parse("2026-12-26T22:50:00Z"),_arr:Date.parse("2026-12-26T23:10:00Z"),_carStart:Date.parse("2026-12-26T23:15:00Z"),_home:Date.parse("2026-12-26T23:36:00Z")};assert.match(context.logic.returnSelection(midnight).html,/23:50 Uhr <small class="return-date">26.12.2026/);});
+
+test("F59 partial subway response reaches rail search only with confirmed feeder",async()=>{
+ const source=readFileSync(new URL("../worker/worker.js",import.meta.url),"utf8");
+ const preview=JSON.parse(source.match(/^const F55_HTML = (".*");$/m)[1]);
+ const js=preview.match(/<script>([\s\S]*?)<\/script>/)[1];
+ for(const hasFeeder of [true,false]){
+  const elements=new Map(),calls=[];
+  const now=Date.parse("2026-12-28T15:00:00Z");
+  class FixedDate extends Date {static now(){return now;}}
+  const ctx=vm.createContext({document:{getElementById:id=>{if(!elements.has(id))elements.set(id,{value:({returnMode:"plan",returnTime:"17:00",accessBuffer:"10",transferBuffer:"10",returnBuffer:"5"})[id]||"08:30",addEventListener(){}});return elements.get(id);}},localStorage:{getItem:()=>null},location:{origin:"https://preview.example.com"},Intl,Date:FixedDate,URL,AbortController,setTimeout,clearTimeout,fetch:async url=>{
+   const p=new URL(url).pathname;calls.push(p);
+   if(p==="/rmv-subway")return {ok:true,json:async()=>({version:"0.7.8-f55-dev1",incomplete:true,connections:hasFeeder?[{line:"U4",departure:{scheduledMs:now+3720000,actualMs:now+3720000},arrival:{actualMs:now+3900000}}]:[]})};
+   return {ok:true,json:async()=>({version:"0.7.4",backendRelease:"0.7.7",rawCount:0,limitReached:false,result:{Departure:[]}})};
+  }});
+  vm.runInContext(js.replace(/\}\)\(\);\s*$/,"globalThis.run=checkReturn;})();"),ctx);
+  await ctx.run();
+  assert.equal(calls.includes("/rmv-departures"),hasFeeder);
+  assert.match(elements.get("status").textContent,hasFeeder?/U-Bahn-Suchabdeckung unvollständig/:/keine geeignete bestätigte Verbindung/);
+  assert.ok(!calls.includes("/tomtom-route"));
+ }
+});
