@@ -70,7 +70,7 @@ async function f55(){
  else if(url.pathname==="/rmv-journey"){const i=Number(p.get("journeyToken").slice(-1)),event=time=>({actual:time,scheduled:time,actualDate:day,scheduledDate:day,platform:"1",delayMinutes:0});data={status:"success",journey:{line:i?"RE4":"S1",routeValidation:{hochheimFoundAfterFrankfurt:true},departure:event(i?"17:40":"17:30"),arrival:event(i?"18:02":"18:05")}};}
  else if(url.pathname==="/tomtom-route"){const start=p.get("departAt"),ms=Date.parse(start);data={backendRelease:"0.7.7",direction:"return",routingMode:"departAt",requestedDeparture:start,route:{departureTime:start,arrivalTime:new Date(ms+1200000).toISOString(),travelTimeSeconds:1200,distanceMeters:22100,points:[{lat:50.01,lon:8.35},{lat:49.88,lon:8.26}]}};}
  else throw Error("Unexpected request "+url.pathname);
- return route.fulfill({contentType:"application/json",body:JSON.stringify(data)});
+ return route.fulfill({contentType:"application/json",body:JSON.stringify({version:"0.7.4",...data})});
  });
  await page.goto("https://test.invalid/app-f55");
  await page.locator("#returnTab").click();
