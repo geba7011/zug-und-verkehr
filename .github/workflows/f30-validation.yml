@@ -23,7 +23,8 @@ jobs:
           ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/staged-worker-upload.yml"); YAML.parse_file(".github/workflows/f30-validation.yml")'
           python3 scripts/f30-test.py
           ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/f57-runtime-selftest.yml")'
-          python3 scripts/f57-runtime-selftest-test.py
+          sudo unshare --net -- python3 scripts/f57-runtime-selftest-test.py
+          ruby scripts/f57-workflow-test.rb
           node --input-type=module --check < worker/worker.js
           node --test worker/worker.test.mjs
           test "$(git hash-object worker/fixtures/preview-0.8.5.txt)" = 74c1cb72b608ed866fd2d8b2810f1a8399d8e1b1
