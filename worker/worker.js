@@ -272,7 +272,7 @@ export default {
       const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
       if(request.method!=="POST"||request.headers.get("X-RMV-Diagnostic")!=="session-v1"||request.headers.get("Origin")!==url.origin)return reply({code:"DIAGNOSTIC_REQUEST_DENIED"},403);
       const date=url.searchParams.get("date"),time=url.searchParams.get("time"),start=berlinInstant(date,time);
-      if(start===null||[...url.searchParams.keys()].some(k=>!["date","time"].includes(k)))return reply({code:"INVALID_INPUT"},400);
+      if(start===null||url.searchParams.getAll("date").length!==1||url.searchParams.getAll("time").length!==1||[...url.searchParams.keys()].some(k=>!["date","time"].includes(k)))return reply({code:"INVALID_INPUT"},400);
       if(!env.RMV_ACCESS_ID)return reply({code:"RMV_ACCESS_MISSING"},500);
       const deadline=Date.now()+30000, budget=20, windows=[], details=[], aliases=new Map(), samples=new Map();
       let requests=0, stopped=null;
@@ -281,7 +281,7 @@ export default {
         const target=new URL(RMV_API_BASE+"/"+path);
         for(const [k,v] of Object.entries({accessId:env.RMV_ACCESS_ID,...params,format:"json"}))target.searchParams.set(k,v);
         requests++;
-        const result=await upstream(target,"rmv.diagnostic");
+        const result=await fetch(target,{signal:AbortSignal.timeout(Math.min(UPSTREAM_TIMEOUT_MS,Math.max(1,deadline-Date.now()))),redirect:"error"});
         if(!result.ok){stopped="HTTP_"+result.status;throw Error(stopped);}
         return result.json();
       };
@@ -298,7 +298,8 @@ export default {
           const data=await call("departureBoard",{id:"3000004",...at,duration:"30",maxJourneys:"50",rtMode:"SERVER_DEFAULT"});
           if(!Array.isArray(data.Departure)){stopped="INVALID_BOARD";break;}
           const rows=[];
-          for(const item of data.Departure){
+          for(const item of data.Departure.slice(0,50)){
+            if(!item||typeof item!=="object"){stopped="INVALID_BOARD_ROW";break;}
             const line=getDepartureLine(item);if(!["U4","U5"].includes(line))continue;
             const ref=item.JourneyDetailRef?.ref,day=safeDate(item.date);
             let alias=null;
@@ -311,6 +312,7 @@ export default {
           }
           windows.push({offset,...at,rawCount:data.Departure.length,capped:data.Departure.length>=50,rows});
           if(data.Departure.length>=50){stopped="BOARD_CAP";break;}
+          if(stopped)break;
         }
         if(!stopped){
           const selected=[...samples.entries()].sort((a,b)=>windows.filter(w=>w.rows.some(r=>r.alias===aliases.get(b[0]))).length-windows.filter(w=>w.rows.some(r=>r.alias===aliases.get(a[0]))).length).slice(0,8);
@@ -324,7 +326,7 @@ export default {
           }
         }
       }catch{stopped ||= "UPSTREAM_FAILURE";}
-      return reply({diagnosticVersion:"F57.10-v1",requests,budget,stopped,windows,details,productFilter:{status:"SKIPPED",reason:"RMV_FILTER_NOT_VERIFIED"},complete:!stopped,elapsedMs:30000-(deadline-Date.now())});
+      return reply({diagnosticVersion:"F57.10-v2",requests,budget,stopped,windows,details,productFilter:{status:"SKIPPED",reason:"RMV_FILTER_NOT_VERIFIED"},complete:!stopped,validationComplete:false,detailSampleLimited:samples.size>details.length,elapsedMs:30000-(deadline-Date.now())});
     }
 
     // F55-dev1: authenticated preview only; production routing remains untouched.
