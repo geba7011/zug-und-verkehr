@@ -378,6 +378,20 @@ test('F55 subway preview: authorization, direction, dynamic lines and incomplete
  assert.equal(d.connections[0].departure.source,'schedule');
  assert.equal(d.connections[1].arrival.source,'realtime');
  assert.equal(d.connections[1].arrival.actual,'17:06:00');
+ const successfulFetch=globalThis.fetch;
+ const originalTimeout=AbortSignal.timeout;
+ const budgets=[];
+ try{
+  AbortSignal.timeout=ms=>{budgets.push(ms);return originalTimeout(ms);};
+  rows=[row('U4','normal')];
+  const beforeBudget=calls;
+  assert.equal((await preview()).status,200);
+  assert.deepEqual(budgets,[10000,6000]);
+  assert.equal(calls-beforeBudget,2);
+  globalThis.fetch=async (url,options)=>{calls++;assert.equal(url.pathname.endsWith('/departureBoard'),true);assert.equal(options.redirect,undefined);throw new DOMException('synthetic timeout','TimeoutError');};
+  const beforeTimeout=calls;
+  const timed=await preview();assert.equal(timed.status,504);assert.deepEqual(await timed.json(),{code:"UPSTREAM_TIMEOUT"});assert.equal(calls-beforeTimeout,1);
+ }finally{AbortSignal.timeout=originalTimeout;globalThis.fetch=successfulFetch;}
  rows=[row('U4','normal')];
  const only=await (await preview()).json();assert.equal(only.incomplete,false);assert.deepEqual(only.connections.map(x=>x.line),['U4']);
  rows=[row('U4','error')];const failed=await (await preview()).json();assert.equal(failed.incomplete,true);assert.equal(failed.detailErrors,1);
@@ -419,7 +433,7 @@ test('F55.5 isolated preview frontend contains integrated return chain and prese
  assert.equal((await req('/app-f55',false)).status,401);
  const response=await req('/app-f55');assert.equal(response.status,200);
  const html=await response.text();
- assert.match(html,/0\.9\.6-dev6/);
+ assert.match(html,/0\.9\.6-dev7/);
  assert.match(html,/id="transferBuffer"/);
  assert.match(html,/getJson\("\/rmv-subway",start,deadline\)/);
  assert.match(html,/optimizeReturnChains\(feeders,forecasts/);
@@ -427,7 +441,7 @@ test('F55.5 isolated preview frontend contains integrated return chain and prese
  assert.match(html,/Gesamt ab U-Bahn-Abfahrt/);
  const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).filter(x=>x.trim());
  assert.ok(scripts.length);for(const script of scripts)new Function(script);
- const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev6/);
+ const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev7/);
 });
 
  test('F56 unique rail journeys retain latest safe feeder and distinct departures',async()=>{
