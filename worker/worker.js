@@ -280,7 +280,7 @@ export default {
         const data=await response.json();
         if(!Array.isArray(data.Departure))throw Error("INVALID_BOARD");
         const rows=data.Departure.filter(x=>["U4","U5"].includes(getDepartureLine(x))&&explicitFlag(x.cancelled)!==true);
-        const limit=24, connections=[];
+        const limit=24, connections=[], detailCache=new Map();
         let errors=0;
         for(let i=0;i<Math.min(rows.length,limit);i+=4){
           await Promise.all(rows.slice(i,Math.min(i+4,limit)).map(async item=>{
@@ -289,9 +289,13 @@ export default {
               if(typeof ref!=="string"||!ref||ref.length>4096||!validDate(item.date))throw Error("INVALID_REFERENCE");
               const detail=new URL(RMV_API_BASE+"/journeyDetail");
               for(const [k,v] of Object.entries({accessId:env.RMV_ACCESS_ID,id:ref,date:item.date,format:"json"}))detail.searchParams.set(k,v);
-              const dr=await upstream(detail,"rmv.subway.detail");
-              if(!dr.ok)throw Error("DETAIL_HTTP");
-              const d=await dr.json(),stops=d.Stops?.Stop;
+              const key=JSON.stringify([ref,item.date]);
+              if(!detailCache.has(key))detailCache.set(key,(async()=>{
+                const dr=await upstream(detail,"rmv.subway.detail");
+                if(!dr.ok)throw Error("DETAIL_HTTP");
+                return dr.json();
+              })());
+              const d=await detailCache.get(key),stops=d.Stops?.Stop;
               if(!Array.isArray(stops))throw Error("INVALID_STOPS");
               const a=stops.findIndex(x=>String(x.extId)==="3000004");
               const b=stops.findIndex((x,j)=>j>a&&String(x.extId)==="3000010");
@@ -314,7 +318,7 @@ export default {
           }));
         }
         connections.sort((a,b)=>a.arrival.actualMs-b.arrival.actualMs||a.departure.actualMs-b.departure.actualMs||a.line.localeCompare(b.line));
-        return reply({version:"0.7.8-f55-dev1",connections,rawCount:data.Departure.length,relevantCount:rows.length,detailLimit:limit,detailErrors:errors,incomplete:errors>0||rows.length>limit||data.Departure.length>=50});
+        return reply({version:"0.7.8-f55-dev1",connections,rawCount:data.Departure.length,relevantCount:rows.length,detailLimit:limit,detailRequests:detailCache.size,detailErrors:errors,incomplete:errors>0||rows.length>limit||data.Departure.length>=50});
       }catch{return reply({code:"SUBWAY_QUERY_FAILED"},502);}
     }
 
