@@ -265,6 +265,59 @@ export default {
     if (url.hostname === PRODUCTION_HOST) return application.fetch(request, env);
     if (url.protocol !== "https:") return previewDenied(403);
     if (!await previewAuthorized(request, env)) return previewDenied(401);
+    // F55-dev1: authenticated preview only; production routing remains untouched.
+    if (request.method === "GET" && url.pathname === "/rmv-subway") {
+      const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+      const date=url.searchParams.get("date"),time=url.searchParams.get("time");
+      const earliest=berlinInstant(date,time);
+      if(earliest===null)return reply({code:"INVALID_DATE_TIME"},400);
+      if(!env.RMV_ACCESS_ID)return reply({code:"RMV_ACCESS_MISSING"},500);
+      try {
+        const board=new URL(RMV_API_BASE+"/departureBoard");
+        for(const [k,v] of Object.entries({accessId:env.RMV_ACCESS_ID,id:"3000004",date,time,duration:"30",maxJourneys:"100",rtMode:"SERVER_DEFAULT",format:"json"}))board.searchParams.set(k,v);
+        const response=await upstream(board,"rmv.subway.board");
+        if(!response.ok)throw Error("BOARD_HTTP");
+        const data=await response.json();
+        if(!Array.isArray(data.Departure))throw Error("INVALID_BOARD");
+        const rows=data.Departure.filter(x=>["U4","U5"].includes(getDepartureLine(x))&&explicitFlag(x.cancelled)!==true);
+        const limit=24, connections=[];
+        let errors=0;
+        for(let i=0;i<Math.min(rows.length,limit);i+=4){
+          await Promise.all(rows.slice(i,Math.min(i+4,limit)).map(async item=>{
+            try {
+              const ref=item.JourneyDetailRef?.ref;
+              if(typeof ref!=="string"||!ref||ref.length>4096||!validDate(item.date))throw Error("INVALID_REFERENCE");
+              const detail=new URL(RMV_API_BASE+"/journeyDetail");
+              for(const [k,v] of Object.entries({accessId:env.RMV_ACCESS_ID,id:ref,date:item.date,format:"json"}))detail.searchParams.set(k,v);
+              const dr=await upstream(detail,"rmv.subway.detail");
+              if(!dr.ok)throw Error("DETAIL_HTTP");
+              const d=await dr.json(),stops=d.Stops?.Stop;
+              if(!Array.isArray(stops))throw Error("INVALID_STOPS");
+              const a=stops.findIndex(x=>String(x.extId)==="3000004");
+              const b=stops.findIndex((x,j)=>j>a&&String(x.extId)==="3000010");
+              if(a<0)throw Error("ORIGIN_MISSING");
+              if(b<0)return;
+              const from=stops[a],to=stops[b];
+              if(explicitFlag(d.cancelled,item.cancelled,from.cancelled,to.cancelled)===true||explicitFlag(from.boarding)===false||explicitFlag(to.alighting)===false)return;
+              if(explicitFlag(item.partCancelled,d.partCancelled)===true){errors++;return;}
+              const event=(sd,st,rd,rt)=>{
+                const scheduled=berlinInstant(sd,st),actual=rt?berlinInstant(rd,rt):scheduled;
+                if(scheduled===null||actual===null)throw Error("INVALID_EVENT");
+                return {scheduledDate:sd,scheduled:st,actualDate:rt?rd:sd,actual:rt||st,source:rt?"realtime":"schedule",scheduledMs:scheduled,actualMs:actual};
+              };
+              const departure=event(from.depDate,from.depTime,from.rtDepDate,from.rtDepTime);
+              const arrival=event(to.arrDate,to.arrTime,to.rtArrDate,to.rtArrTime);
+              if(Math.min(departure.scheduledMs,departure.actualMs)<earliest)return;
+              if(arrival.actualMs<=departure.actualMs)throw Error("INVALID_ORDER");
+              connections.push({line:getDepartureLine(item),departure,arrival});
+            }catch{errors++;}
+          }));
+        }
+        connections.sort((a,b)=>a.arrival.actualMs-b.arrival.actualMs||a.departure.actualMs-b.departure.actualMs||a.line.localeCompare(b.line));
+        return reply({version:"0.7.8-f55-dev1",connections,rawCount:data.Departure.length,relevantCount:rows.length,detailLimit:limit,detailErrors:errors,incomplete:errors>0||rows.length>limit||data.Departure.length>=100});
+      }catch{return reply({code:"SUBWAY_QUERY_FAILED"},502);}
+    }
+
     if (request.method === "GET" && ["/app","/tests"].includes(url.pathname)) {
       return new Response(url.pathname === "/tests" ? INTEGRATION_HTML : PREVIEW_HTML, {headers:{
         "Content-Type":"text/html; charset=utf-8",
