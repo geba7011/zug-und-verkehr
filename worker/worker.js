@@ -265,6 +265,67 @@ export default {
     if (url.hostname === PRODUCTION_HOST) return application.fetch(request, env);
     if (url.protocol !== "https:") return previewDenied(403);
     if (!await previewAuthorized(request, env)) return previewDenied(401);
+
+    // F57.10: one authenticated POST is one bounded diagnostic session.
+    if (url.pathname === "/rmv-subway-diagnostics") {
+      const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
+      if(request.method!=="POST"||request.headers.get("X-RMV-Diagnostic")!=="session-v1"||request.headers.get("Origin")!==url.origin)return reply({code:"DIAGNOSTIC_REQUEST_DENIED"},403);
+      const date=url.searchParams.get("date"),time=url.searchParams.get("time"),start=berlinInstant(date,time);
+      if(start===null||[...url.searchParams.keys()].some(k=>!["date","time"].includes(k)))return reply({code:"INVALID_INPUT"},400);
+      if(!env.RMV_ACCESS_ID)return reply({code:"RMV_ACCESS_MISSING"},500);
+      const deadline=Date.now()+30000, budget=20, windows=[], details=[], aliases=new Map(), samples=new Map();
+      let requests=0, stopped=null;
+      const call=async(path,params)=>{
+        if(requests>=budget||Date.now()+UPSTREAM_TIMEOUT_MS>deadline){stopped="BUDGET_OR_DEADLINE";throw Error(stopped);}
+        const target=new URL(RMV_API_BASE+"/"+path);
+        for(const [k,v] of Object.entries({accessId:env.RMV_ACCESS_ID,...params,format:"json"}))target.searchParams.set(k,v);
+        requests++;
+        const result=await upstream(target,"rmv.diagnostic");
+        if(!result.ok){stopped="HTTP_"+result.status;throw Error(stopped);}
+        return result.json();
+      };
+      const safeDate=v=>validDate(v)?v:null;
+      const safeTime=v=>typeof v==="string"&&/^\d{2}:\d{2}(:\d{2})?$/.test(v)?v:null;
+      const event=(x,prefix)=>({date:safeDate(x[prefix+"Date"]),time:safeTime(x[prefix+"Time"])});
+      const local=t=>{
+        const parts=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(t)).map(x=>[x.type,x.value]));
+        return {date:parts.year+"-"+parts.month+"-"+parts.day,time:parts.hour+":"+parts.minute};
+      };
+      try{
+        for(const offset of [0,15,30,0]){
+          const at=local(start+offset*60000);
+          const data=await call("departureBoard",{id:"3000004",...at,duration:"30",maxJourneys:"50",rtMode:"SERVER_DEFAULT"});
+          if(!Array.isArray(data.Departure)){stopped="INVALID_BOARD";break;}
+          const rows=[];
+          for(const item of data.Departure){
+            const line=getDepartureLine(item);if(!["U4","U5"].includes(line))continue;
+            const ref=item.JourneyDetailRef?.ref,day=safeDate(item.date);
+            let alias=null;
+            if(typeof ref==="string"&&ref.length>0&&ref.length<=4096&&day){
+              const key=JSON.stringify([ref,day]);
+              if(!aliases.has(key)){aliases.set(key,"F"+(aliases.size+1));samples.set(key,{ref,day});}
+              alias=aliases.get(key);
+            }
+            rows.push({alias,line,date:day,time:safeTime(item.time),rtDate:safeDate(item.rtDate),rtTime:safeTime(item.rtTime),cancelled:explicitFlag(item.cancelled)});
+          }
+          windows.push({offset,...at,rawCount:data.Departure.length,capped:data.Departure.length>=50,rows});
+          if(data.Departure.length>=50){stopped="BOARD_CAP";break;}
+        }
+        if(!stopped){
+          const selected=[...samples.entries()].sort((a,b)=>windows.filter(w=>w.rows.some(r=>r.alias===aliases.get(b[0]))).length-windows.filter(w=>w.rows.some(r=>r.alias===aliases.get(a[0]))).length).slice(0,8);
+          for(const [key,{ref,day}] of selected){
+            const d=await call("journeyDetail",{id:ref,date:day});
+            const stops=d.Stops?.Stop;
+            if(!Array.isArray(stops)){stopped="INVALID_STOPS";break;}
+            const a=stops.findIndex(x=>String(x.extId)==="3000004"),b=stops.findIndex((x,i)=>i>a&&String(x.extId)==="3000010");
+            const from=a>=0?stops[a]:null,to=b>=0?stops[b]:null;
+            details.push({alias:aliases.get(key),originFound:!!from,targetAfterOrigin:!!from&&!!to,cancelled:explicitFlag(d.cancelled,from?.cancelled,to?.cancelled),partCancelled:explicitFlag(d.partCancelled),boarding:explicitFlag(from?.boarding),alighting:explicitFlag(to?.alighting),departure:from?event(from,"dep"):null,rtDeparture:from?event(from,"rtDep"):null,arrival:to?event(to,"arr"):null,rtArrival:to?event(to,"rtArr"):null});
+          }
+        }
+      }catch{stopped ||= "UPSTREAM_FAILURE";}
+      return reply({diagnosticVersion:"F57.10-v1",requests,budget,stopped,windows,details,productFilter:{status:"SKIPPED",reason:"RMV_FILTER_NOT_VERIFIED"},complete:!stopped,elapsedMs:30000-(deadline-Date.now())});
+    }
+
     // F55-dev1: authenticated preview only; production routing remains untouched.
     if (request.method === "GET" && url.pathname === "/rmv-subway") {
       const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
