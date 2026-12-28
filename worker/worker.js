@@ -259,23 +259,28 @@ function previewDenied(status) {
   return new Response("Preview access denied", {status, headers});
 }
 
+function probeJson(data, status = 200) {
+  return new Response(JSON.stringify(data), {status, headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.hostname === PRODUCTION_HOST && url.pathname === "/rmv-subway-test") return probeJson({error:"Endpoint nicht gefunden",version:VERSION},404);
     if (url.hostname === PRODUCTION_HOST) return application.fetch(request, env);
     if (url.protocol !== "https:") return previewDenied(403);
     if (!await previewAuthorized(request, env)) return previewDenied(401);
     if (request.method === "GET" && url.pathname === "/rmv-subway-test") {
       try {
-        if (!env.RMV_ACCESS_ID) return json({code:"RMV_ACCESS_MISSING"},500);
+        if (!env.RMV_ACCESS_ID) return probeJson({code:"RMV_ACCESS_MISSING"},500);
         const date=url.searchParams.get("date"), time=url.searchParams.get("time");
-        if (!validDate(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time||"")) return json({code:"INVALID_DATE_TIME"},400);
+        if (!validDate(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time||"")) return probeJson({code:"INVALID_DATE_TIME"},400);
         const board=new URL(RMV_API_BASE+"/departureBoard");
         for(const [k,v] of Object.entries({accessId:env.RMV_ACCESS_ID,id:"3000004",date,time,duration:"30",maxJourneys:"100",rtMode:"SERVER_DEFAULT",format:"json"})) board.searchParams.set(k,v);
         const response=await upstream(board,"rmv.subway.board");
-        if(!response.ok)return json({code:"SUBWAY_BOARD_FAILED",httpStatus:response.status},502);
+        if(!response.ok)return probeJson({code:"SUBWAY_BOARD_FAILED",httpStatus:response.status},502);
         const data=await response.json();
-        if(!Array.isArray(data.Departure))return json({code:"INVALID_SUBWAY_BOARD"},502);
+        if(!Array.isArray(data.Departure))return probeJson({code:"INVALID_SUBWAY_BOARD"},502);
         const rows=data.Departure.filter(x=>["U4","U5"].includes(getDepartureLine(x)));
         const connections=[];
         for(const item of rows.slice(0,8)){
@@ -293,8 +298,8 @@ export default {
           }catch(e){entry.detailError=e.message;}
           connections.push(entry);
         }
-        return new Response(JSON.stringify({probeVersion:"0.7.8-dev1",stationId:"3000004",rawCount:data.Departure.length,relevantCount:rows.length,limitReached:data.Departure.length>=100,detailLimit:8,connections}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
-      }catch(e){return new Response(JSON.stringify({code:"SUBWAY_PROBE_FAILED",stage:e.stage??"processing"}),{status:502,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});}
+        return probeJson({probeVersion:"0.7.8-dev2",stationId:"3000004",rawCount:data.Departure.length,relevantCount:rows.length,limitReached:data.Departure.length>=100,detailLimit:8,connections});
+      }catch(e){return probeJson({code:"SUBWAY_PROBE_FAILED",stage:e.stage??"processing"},502);}
     }
     if (request.method === "GET" && ["/app","/tests"].includes(url.pathname)) {
       return new Response(url.pathname === "/tests" ? INTEGRATION_HTML : PREVIEW_HTML, {headers:{
