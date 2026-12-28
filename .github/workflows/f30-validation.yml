@@ -3,7 +3,7 @@ on:
   push:
     branches: ['release/f30-upload-workflow']
   pull_request:
-    branches: ['main']
+    branches: ['main', 'feature/f55-subway-integration']
 permissions:
   contents: read
 jobs:
@@ -39,4 +39,28 @@ jobs:
         run: npm audit --audit-level=low
 
       - name: Offline F57 workerd regression
-        run: node tests/f57-runtime.mjs
+        run: |
+          set -euo pipefail
+          node_bin="$(command -v node)"
+          host_ns="$(readlink /proc/self/ns/net)"
+          sudo unshare --net -- bash -c '
+            set -euo pipefail
+            test "$(readlink /proc/self/ns/net)" != "$1"
+            ip link set lo up
+            test -z "$(ip route show default)"
+            echo "Network namespace isolated; loopback only"
+            exec setpriv --reuid "$2" --regid "$3" --clear-groups --no-new-privs "$4" tests/f57-runtime.mjs
+          ' bash "$host_ns" "$(id -u)" "$(id -g)" "$node_bin"
+      - name: Offline F57 transport matrix
+        run: |
+          set -euo pipefail
+          node_bin="$(command -v node)"
+          host_ns="$(readlink /proc/self/ns/net)"
+          sudo unshare --net -- bash -c '
+            set -euo pipefail
+            test "$(readlink /proc/self/ns/net)" != "$1"
+            ip link set lo up
+            test -z "$(ip route show default)"
+            echo "Network namespace isolated; loopback only"
+            exec setpriv --reuid "$2" --regid "$3" --clear-groups --no-new-privs "$4" tests/f57-transport.mjs
+          ' bash "$host_ns" "$(id -u)" "$(id -g)" "$node_bin"
