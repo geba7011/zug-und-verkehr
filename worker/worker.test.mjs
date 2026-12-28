@@ -409,3 +409,21 @@ test('F55.4 ranks entire return chain, respects transfer and cutoff, and reports
  assert.equal(optimizeReturnChains([u('U4',5,4)],rail,opts).incomplete,true);
  assert.throws(()=>optimizeReturnChains(subway,rail,{...opts,transferMinutes:-1}),/INVALID_CHAIN_INPUT/);
 });
+
+test('F55.5 isolated preview frontend contains integrated return chain and preserves production protection',async()=>{
+ const env={PREVIEW_AUTH_USER:'test',PREVIEW_AUTH_PASSWORD:'test-password-at-least-24-chars'};
+ const req=(path,auth=true)=>worker.fetch(new Request('https://preview.example.com'+path,{headers:auth?{Authorization:'Basic '+Buffer.from(env.PREVIEW_AUTH_USER+':'+env.PREVIEW_AUTH_PASSWORD).toString('base64')}:{} }),env);
+ assert.equal((await call('/app-f55',env)).status,404);
+ assert.equal((await req('/app-f55',false)).status,401);
+ const response=await req('/app-f55');assert.equal(response.status,200);
+ const html=await response.text();
+ assert.match(html,/0\.9\.6-dev1/);
+ assert.match(html,/id="transferBuffer"/);
+ assert.match(html,/getJson\("\/rmv-subway",start,deadline\)/);
+ assert.match(html,/optimizeReturnChains\(eligible,forecasts/);
+ assert.match(html,/returnWindows\(railEarliest\)/);
+ assert.match(html,/Gesamt ab U-Bahn-Abfahrt/);
+ const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(x=>x[1]).filter(x=>x.trim());
+ assert.ok(scripts.length);for(const script of scripts)new Function(script);
+ const legacy=await (await req('/app')).text();assert.doesNotMatch(legacy,/0\.9\.6-dev1/);
+});
