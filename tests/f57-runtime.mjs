@@ -17,7 +17,9 @@ try{
   const d=await run();assert.equal(d.stopped,"REDIRECT_BLOCKED");assert.equal(d.failure.httpStatus,status);assert.equal(d.requests,1);assert.equal(d.responsesReceived,1);
  }
  for(const status of [403,429,500]){intercept().reply(status,"");const d=await run();assert.equal(d.stopped,"HTTP_"+status);assert.equal(d.requests,1);}
- intercept().replyWithError(new Error("offline-secret"));assert.equal((await run()).stopped,"FETCH_REJECTED");
+ // The Miniflare outbound bridge translates a rejected Node fetch into HTTP 500.
+ intercept().replyWithError(new Error("offline-secret"));const bridge=await run();assert.equal(bridge.stopped,"HTTP_500");assert.equal(bridge.requests,1);assert.equal(bridge.responsesReceived,1);
+ console.log("R05 bridge rejection mapped to HTTP 500; direct rejection covered by Node test");
  intercept().reply(200,"invalid offline-secret");assert.equal((await run()).stopped,"INVALID_JSON");
  intercept().reply(200,{});assert.equal((await run()).stopped,"INVALID_BOARD");
  intercept().reply(200,{Departure:Array.from({length:50},()=>({}))});const cap=await run();assert.equal(cap.stopped,"BOARD_CAP");assert.equal(cap.requests,1);
