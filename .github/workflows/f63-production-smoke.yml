@@ -1,0 +1,141 @@
+name: F63 production backend smoke test 1.0.4
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Enter TEST-PRODUCTION-096'
+        required: true
+        type: string
+      date:
+        description: 'Travel date YYYY-MM-DD'
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: f63-production-smoke
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: inputs.confirmation == 'TEST-PRODUCTION-096'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TEST_DATE: ${{ inputs.date }}
+    steps:
+      - name: Read-only production tests
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re, math, os, json, datetime as dt, urllib.request as u, urllib.parse as p, urllib.error as e
+          from zoneinfo import ZoneInfo
+          base='https://zug-verkehr-api.77versichert-drehung.workers.dev'
+          day=os.environ['TEST_DATE']; dt.date.fromisoformat(day)
+          if len(day)!=10: raise SystemExit('Invalid date')
+          class NoRedirect(u.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=u.build_opener(NoRedirect())
+          results=[]
+          diagnostics=[]
+          def record(name,status,detail):
+              results.append((name,status,detail)); print(f'{name}: {status} | {detail}',flush=True)
+          def get(path,params=None):
+              url=base+path+('?' + p.urlencode(params) if params else '')
+              try:
+                  with opener.open(u.Request(url,method='GET'),timeout=20) as r: return r.status,json.load(r)
+              except e.HTTPError as ex:
+                  headers=ex.headers or {}
+                  ray=str(headers.get('CF-Ray',''))
+                  ray=ray if re.fullmatch(r'[0-9a-fA-F]{16,32}(?:-[A-Z]{3})?',ray) else 'absent-or-invalid'
+                  server=str(headers.get('Server','')).strip().lower()
+                  server=server if server in ('cloudflare','nginx','apache') else 'other-or-absent'
+                  mime=str(headers.get('Content-Type','')).split(';',1)[0].strip().lower()
+                  mime=mime if mime in ('application/json','text/html','text/plain','application/problem+json') else 'other-or-absent'
+                  challenge=headers.get('cf-mitigated')=='challenge'
+                  try:
+                      body=ex.read(16384)
+                      data=json.loads(body)
+                      if not isinstance(data,dict): data={}
+                  except Exception: data={}
+                  finally: ex.close()
+                  kind='json-object' if data else 'html' if mime=='text/html' else 'unknown'
+                  diagnostic=f'HTTP {ex.code}; ray={ray}; server={server}; mime={mime}; challenge={challenge}; body={kind}'
+                  diagnostics.append(diagnostic); print(diagnostic,flush=True)
+                  return ex.code,data
+          def test(name,path,params,check):
+              try:
+                  code,data=get(path,params); status,detail=check(code,data); record(name,status,f'HTTP {code}; {detail}'); return data if status in ('PASS','WARN') else {}
+              except Exception as ex:
+                  record(name,'FAIL',type(ex).__name__); return {}
+          def verdict(ok,detail): return ('PASS' if ok else 'FAIL',detail)
+          def legacy(c,d): return c==200 and d.get('version')=='0.7.4' and d.get('backendRelease')=='0.7.7'
+          def line(x): return ''.join(str((x.get('ProductAtStop') or {}).get('name') or ((x.get('ProductAtStop') or {}).get('product') or {}).get('name') or (x.get('product') or {}).get('name') or (x.get('line') or {}).get('name') or '').upper().split())
+          def rows(d): return [x for x in d.get('result',{}).get('Departure',[]) if line(x) in ('S1','RE4','RE14') and x.get('journeyToken') and x.get('cancelled') not in (True,'true')]
+          health=test('T01/T02','/health',None,lambda c,d:verdict(legacy(c,d) and d.get('status')=='online' and d.get('service')=='zug-verkehr-api','legacy contract'))
+          def finish():
+              overall='NO-GO' if any(s=='FAIL' for _,s,_ in results) else 'HOLD' if any(s in ('WARN','SKIP') for _,s,_ in results) else 'GO'
+              print('Overall: '+overall,flush=True)
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+                  f.write('## F63 production smoke test 1.0.4\n\n**Overall: '+overall+'**\n\n| Test | Result | Detail |\n|---|---|---|\n')
+                  for name,status,detail in results: f.write(f'| {name} | {status} | {detail} |\n')
+                  if diagnostics: f.write('\n### HTTP diagnostics\n\n'+'\n'.join('- '+x for x in diagnostics)+'\n')
+              raise SystemExit({'GO':0,'HOLD':2,'NO-GO':1}[overall])
+          if not health:
+              record('Remaining tests','SKIP','health gate failed')
+              finish()
+          def board(c,d,station=None):
+              if c!=200 or d.get('version')!='0.7.4' or not isinstance(d.get('result',{}).get('Departure'),list): return 'FAIL','board contract'
+              if station is not None:
+                  raw=d.get('rawCount'); count=len(d['result']['Departure'])
+                  if not legacy(c,d) or d.get('stationId')!=station or type(raw) is not int or raw<count or d.get('limitReached') is not (raw>=100): return 'FAIL','compact contract'
+              n=len(rows(d)); return ('PASS' if n and not d.get('limitReached') else 'WARN',f'eligible={n}; limit={d.get("limitReached")}')
+          def journey(c,d,direction,expected_line):
+              j=d.get('journey',{}); v=j.get('routeValidation',{}); cancel=j.get('cancellation',{})
+              if c!=200 or d.get('version')!='0.7.4' or d.get('status')!='success': return 'FAIL','journey contract'
+              if j.get('line')!=expected_line: return 'FAIL','journey line mismatch'
+              if not (v.get('hochheimFoundAfterFrankfurt') is True if direction=='return' else v.get('hochheimFound') is True and v.get('frankfurtFoundAfterHochheim') is True): return 'FAIL','route validation'
+              if j.get('explicitlyUnavailable') is True or j.get('boardingAllowed') is False or j.get('alightingAllowed') is False or any(cancel.get(k) is True for k in ('journeyCancelled','departureCancelled','arrivalCancelled')): return 'WARN','unavailable journey'
+              def event(x,k): return dt.datetime.fromisoformat(x[k+'Date']+'T'+x[k]).replace(tzinfo=ZoneInfo('Europe/Berlin')).timestamp()
+              try:
+                  valid=all(event(j['arrival'],k)>event(j['departure'],k) for k in ('actual','scheduled'))
+              except (ValueError,KeyError,TypeError): valid=False
+              return verdict(valid,'journey times')
+          def detail(name,b,direction=None,station=None):
+              candidates=rows(b)
+              if not candidates: record(name,'SKIP','no candidate'); return
+              x=candidates[0]
+              try:
+                  if not isinstance(x.get('time'),str): raise ValueError('missing time')
+                  dt.time.fromisoformat(x['time']); dt.date.fromisoformat(x['date'])
+                  params=dict(date=x['date'],time=x['time'][:5],line=line(x),journeyToken=x['journeyToken'])
+              except (ValueError,KeyError,TypeError): record(name,'FAIL','invalid candidate date/time'); return
+              if direction: params.update(direction=direction,station=station)
+              test(name,'/rmv-journey',params,lambda c,d:journey(c,d,direction,params['line']))
+          b=test('T03','/rmv-departures',dict(date=day,time='07:30',duration=30),board); detail('T04',b)
+          def route(c,d): return verdict(legacy(c,d) and type(d.get('route',{}).get('travelTimeSeconds')) in (int,float) and math.isfinite(d['route']['travelTimeSeconds']) and d['route']['travelTimeSeconds']>0,'positive travel time')
+          test('T05','/tomtom-route',None,route)
+          for station in ('3007010','3000010'):
+              b=test('T06-'+station,'/rmv-departures',dict(date=day,time='17:15',duration=30,direction='return',station=station,compact='true'),lambda c,d:board(c,d,station))
+              detail('T07-'+station,b,'return',station)
+          stamp=dt.datetime.fromisoformat(day+'T18:00').replace(tzinfo=ZoneInfo('Europe/Berlin')).astimezone(dt.timezone.utc).isoformat().replace('+00:00','Z')
+          def forecast(c,d):
+              if route(c,d)[0]!='PASS' or d.get('direction')!='return' or d.get('routingMode')!='departAt': return 'FAIL','forecast contract'
+              try:
+                  parse=lambda x:dt.datetime.fromisoformat(x.replace('Z','+00:00')).timestamp()
+                  r=d['route']; req=parse(stamp); dep=parse(r['departureTime']); arr=parse(r['arrivalTime'])
+                  ok=parse(d['requestedDeparture'])==req and arr>dep and abs(dep-req)<=60 and abs(arr-dep-r['travelTimeSeconds'])<=60
+              except (ValueError,KeyError,TypeError,AttributeError): ok=False
+              return verdict(ok,'return forecast times')
+          test('T08','/tomtom-route',dict(direction='return',departAt=stamp),forecast)
+          def subway(c,d):
+              if c!=200 or d.get('version')!='0.7.8-f55-dev1' or not isinstance(d.get('connections'),list): return 'FAIL','subway contract'
+              a=d['connections']; raw,rel,limit,requests,errors=(d.get(k) for k in ('rawCount','relevantCount','detailLimit','detailRequests','detailErrors'))
+              if any(type(n) is not int or n<0 for n in (raw,rel,limit,requests,errors)) or not len(a)<=rel<=raw or requests>limit or d.get('incomplete') is not (errors>0 or rel>limit or raw>=50): return 'FAIL','subway completeness contract'
+              counts={k:sum(x.get('line')==k for x in a) for k in ('U4','U5')}
+              valid=all(x.get('line') in counts and all(type(x[k]['actualMs']) in (int,float) and math.isfinite(x[k]['actualMs']) for k in ('arrival','departure')) and x['arrival']['actualMs']>x['departure']['actualMs'] for x in a)
+              return ('FAIL' if not valid else 'WARN' if not a or d.get('incomplete') else 'PASS',f'{counts}; incomplete={d.get("incomplete")}')
+          s=test('T09/T10','/rmv-subway',dict(date=day,time='17:00'),subway)
+          if not any(x.get('line')=='U5' for x in s.get('connections',[])): record('T10 coverage','SKIP','U5 not observed')
+          test('T11','/rmv-subway',dict(date='2026-02-30',time='17:00'),lambda c,d:verdict(c==400 and d.get('code')=='INVALID_DATE_TIME','invalid date'))
+          record('T12','SKIP','full connection optimization not covered')
+          finish()
+          PY
