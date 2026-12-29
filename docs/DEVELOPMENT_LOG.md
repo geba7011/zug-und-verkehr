@@ -128,8 +128,19 @@ Dev.3 preview 503b4894: T03 success 20:12 S1, home 21:06; six boards 517 raw/14 
 - User authorized frontend publication; no Worker activation. Final production verification pending.
 
 
+## F60 – 0.9.6 release candidate
+- Based on accepted dev8 0c5112a459fa2b16eb9935657f3900f5daf8cb85; production main base be5069f0f5623706c336f6714fbeb8047a28b848.
+- Integrate tested subway handler into production API with existing CORS contract; preserve authenticated preview and exclude dev diagnostics. Keep legacy wire versions and existing timeout budgets.
+- Promote dev8 frontend to index.html with production API origin and 0.9.6 label. Partial coverage warning retained.
+- Offline regression pending; no merge, upload, deployment or live requests. Release sequencing requires backend availability before frontend publication.
+
+
 ## F61 – controlled 0.9.6 publication
 - F60 exact head 73f20c9add0bb70851c1507f80d6f702488e9bc6; central CI 52390156754 and browser 52390156714 PASS; 20 backend, 80 frontend, 12 guard, 10 runtime tests; audit 0. Worker blob f1fa0972fc81864d146bfda2ccad5c067b4919ea; frontend blob 12afe99dea558964d4e23ebc4a7284235be25cfb.
 - Preparation PR only changes upload pins, corresponding guard assertions and this log. Existing main-only manual environment approval, locked Wrangler, before/after guard and upload-only command retained. PR41 remains draft. No activation by this PR.
 - Sequence: separately approve preparation merge after CI; separately approve upload of exact F60 worker; inspect upload and unchanged production guard; separately approve backend activation of returned exact version at 100%; verify deployment metadata before frontend merge. Then refresh PR41 against new main without changing accepted worker/index blobs, pass required CI/browser, separately approve frontend publication. Confirm Pages source/build settings and Cloudflare build disable/environment settings before relevant approvals (connector cannot read these settings). No live app requests without separate permission.
 - Rollback reference: prior production worker a465a9bc-96f6-4280-9ac8-112306c2d694 at 100% (last upload guard, not freshly queried); previous deployment ae0aa552-7308-494c-97c9-9b20de96505f; old frontend index blob 0423884f107185dd1dffe3db764f6f13ba73eee5 at be5069f0f5623706c336f6714fbeb8047a28b848. Before activation confirm old worker selectable and bindings compatible. Before frontend publication confirm recoverable old frontend and Pages publication path. If backend-only release fails, restore old worker after separate approval. If frontend already published, restore old frontend first, verify publication, then restore old worker if needed. Avoid force-push; use protected revert/restore PR. Rollback not executed or live verified. Cached new clients may still require new endpoint; communicate/reload or retain compatible backend where safe. Existing upload guard intentionally blocks further uploads after activation until separately updated. No upload, merge, deployment or live requests in preparation.
+
+
+## F66 – release branch synchronization
+- Main merged into release branch only via PR45; F60 and F61 log entries retained. No production publication or live requests authorized.
