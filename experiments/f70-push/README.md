@@ -1,0 +1,11 @@
+# F70 – Push-Test 0.1.0
+31.12.2026. Isolierter Machbarkeitsprototyp, keine Produktionsintegration.
+Ein einzelnes Testgerät, ein ausstehender Alarm. Neue Planung ersetzt alte; Löschen entfernt ausstehenden Alarm. Bereits begonnener Versand kann nicht zurückgerufen werden. At-most-once Versandversuch; keine Zustellgarantie.
+## Offline
+Node 22: npm test (keine Abhängigkeiten für Logiktests). npm install und npx wrangler deploy --dry-run erst in freigegebener Build-Umgebung; kein Deployment in F70-Entwicklungsfreigabe. Lockfile und Bundle-Kompatibilität noch zu prüfen.
+## Spätere Einrichtung (separate Freigabe)
+Separater Worker zug-verkehr-push-test. Eigene VAPID-Schlüssel mit web-push generate-vapid-keys erzeugen. TEST_USER, TEST_PASSWORD, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT als Worker-Secrets setzen. Keine produktiven Secrets übernehmen. Apple-Endpunkte ausschließlich; keine RMV/TomTom-Aufrufe. HTTPS und Home-Bildschirm-App auf iOS >=16.4 erforderlich.
+## Abnahme
+Berechtigung, sofort, verzögert offen, andere App, Sperrbildschirm, ändern, löschen, keine Duplikate. Zeitabweichung dokumentieren. Alle Gerätetests offen. Basic-Auth und Service-Worker-Registrierung auf iOS sowie web-push/nodejs_compat müssen praktisch validiert werden. Kein automatischer Versandretry. Keine produktive Nutzung.
+## Entwicklungsprotokoll
+F70: isolierter Quellcode, eigene Worker-Konfiguration, fünf Logiktests. Kein Merge oder Deployment. Tests nicht als bestanden markieren, bevor sie ausgeführt wurden.
