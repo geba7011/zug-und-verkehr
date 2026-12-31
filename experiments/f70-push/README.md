@@ -9,3 +9,6 @@ Separater Worker zug-verkehr-push-test. Eigene VAPID-Schlüssel mit web-push gen
 Berechtigung, sofort, verzögert offen, andere App, Sperrbildschirm, ändern, löschen, keine Duplikate. Zeitabweichung dokumentieren. Alle Gerätetests offen. Basic-Auth und Service-Worker-Registrierung auf iOS sowie web-push/nodejs_compat müssen praktisch validiert werden. Kein automatischer Versandretry. Keine produktive Nutzung.
 ## Entwicklungsprotokoll
 F70: isolierter Quellcode, eigene Worker-Konfiguration, fünf Logiktests. Kein Merge oder Deployment. Tests nicht als bestanden markieren, bevor sie ausgeführt wurden.
+
+## F71 – Build-Nachweis (31.12.2026)
+GitHub Actions Run 52962723931, Job 163979280227, Commit 634b7a9: npm install, npm test, Syntaxprüfung, Wrangler Dry-Run und Artefakt-Upload erfolgreich laut Jobstatus. Lockfile-Artefakt 18328582445 heruntergeladen; Übernahme noch offen. Alarm-Laufzeit und iOS-Zustellung nicht nachgewiesen. Kein Deployment freigegeben. F72 ausschließlich separater Worker mit eigenen Secrets.
