@@ -1,0 +1,31 @@
+name: F71 Push offline validation
+on:
+  push:
+    branches: [feature/f70-push-prototype]
+    paths:
+      - 'experiments/f70-push/**'
+      - '.github/workflows/f71-push-offline.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: experiments/f70-push
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: node --check src/worker.js && node --check public/app.js && node --check public/sw.js
+      - run: npx --no-install wrangler deploy --dry-run --outdir /tmp/f71-bundle
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: f71-lockfile
+          path: experiments/f70-push/package-lock.json
