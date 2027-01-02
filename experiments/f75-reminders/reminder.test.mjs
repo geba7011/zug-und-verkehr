@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {planReminder} from "./reminder.mjs";
+const now=1800000000000,departureMs=now+1200000;
+const base={direction:"outbound",departureMs,now};
+test("default five minutes",()=>assert.deepEqual(planReminder(base),[{direction:"outbound",kind:"warning",at:departureMs-300000}]));
+test("all lead times",()=>{for(const leadMinutes of [1,5,10,15])assert.equal(planReminder({...base,leadMinutes})[0].at,departureMs-leadMinutes*60000);});
+test("return with second alert",()=>assert.deepEqual(planReminder({...base,direction:"return",atDeparture:true}).map(x=>x.at),[departureMs-300000,departureMs]));
+test("past departure",()=>assert.deepEqual(planReminder({...base,departureMs:now}),[]));
+test("elapsed warning skipped",()=>assert.deepEqual(planReminder({...base,departureMs:now+1000,atDeparture:true}),[{direction:"outbound",kind:"departure",at:now+1000}]));
+test("invalid inputs",()=>{for(const x of [{direction:"x"},{leadMinutes:3},{departureMs:NaN},{atDeparture:"true"}])assert.throws(()=>planReminder({...base,...x}));});
+test("recalculation changes absolute times",()=>assert.equal(planReminder({...base,departureMs:departureMs-60000})[0].at,departureMs-360000));

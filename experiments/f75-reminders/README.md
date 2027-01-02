@@ -1,0 +1,6 @@
+# F75 – 0.9.7 development baseline
+02.01.2027. Base production 0.9.6, commit 0bd8273a30aac10b36d57a9edc0da72a44f4e06e. Prototype reference 11bff0bc0f505e3e081b150a86fd71c97e483f00 (F70–F74).
+Scope: opt-in static push reminders for both directions, 1/5/10/15 minutes (default 5), optional departure alert, replacement after manual recalculation, cancellation. Dynamic background monitoring deferred to 0.9.8.
+Integration points verified in index.html: outbound best._leave / chosen._leave; return j._cutoff minus access minutes (same as existing countdown). Use absolute epoch milliseconds, never parse rendered clock text.
+First increment: pure reminder planning and seven test cases. No UI or network integration yet. Elapsed warning is skipped rather than sent immediately; UI must explain this and request user confirmation of behavior. Invalid or expired recommendations must not silently schedule alerts.
+Next: authenticated per-device scheduling, atomic replacement/cancellation, independent direction slots, stale revision protection, persistent opt-in and clear error state; secure same-origin integration and service worker scope review. Prototype single-device storage and password-based session must not be blindly copied to production. No deployment, no main merge. Tests not yet executed at commit creation.
