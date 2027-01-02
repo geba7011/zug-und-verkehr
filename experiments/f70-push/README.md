@@ -31,3 +31,5 @@ F74: 0.1.1 form login, HMAC-signed seven-day HttpOnly Secure SameSite=Strict coo
 F74 acceptance 02.01.2027: offline validation run 53286884394 and isolated deployment run 53286884357 succeeded for b851285. Screenshot 11:52 confirms standalone UI 0.1.1; user confirms successful reopening after requested close/lock test. Session persistence PASS for this scenario; seven-day expiry and push delivery after upgrade not yet verified on device. F73.4 replacement and cancellation remain open. Documentation only.
 
 F73.4 retest 02.01.2027: screenshot at 12:00 shows F70 notification on locked iPhone after upgrade to 0.1.1; user reports success. Post-upgrade push delivery PASS. Suppression of original alarm and exactly one delivery at revised deadline awaiting explicit confirmation. Documentation only.
+
+F73.4: user confirms delivery after the revised two-minute interval in response to the replacement test question. Replacement timing PASS by user report; absence of a second notification inferred from conversational context, not independently measured. Exact latency unmeasured. Cancellation test next. Documentation only.
