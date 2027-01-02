@@ -15,3 +15,6 @@ GitHub Actions Run 52962723931, Job 163979280227, Commit 634b7a9: npm install, n
 
 ## F71 – Protokollprüfung 02.01.2027
 Run 52963088050, Job 163980471392, Commit 2546176: Originalprotokoll geprüft, 11 Tests, 11 bestanden, 0 fehlgeschlagen. Wrangler meldet --dry-run: exiting now. Alarmtests verwenden simulierten Speicher und Push-Versand; echte Durable-Object-Laufzeit und iOS-Zustellung bleiben offen. Lockfile noch nicht eingecheckt. F72 erfordert gesonderte Deployment-Freigabe, separaten Worker zug-verkehr-push-test und eigene TEST_USER, TEST_PASSWORD, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT. Keine Produktionsänderungen.
+
+## F71 Abschluss
+Run 53280140632 erfolgreich; package-lock.json im Entwicklungsbranch verifiziert (Blob cc5c1a4a86e14b009158a4828261c58392aed706). npm ci, Tests und Dry-Run laut Workflow erfolgreich. F71 Offline-Prüfung abgeschlossen. F72: isoliertes Test-Deployment erst nach ausdrücklicher Freigabe. Echte Durable-Object-Laufzeit, Web-Push-Kompatibilität und iOS-Zustellung sind Gegenstand der praktischen Tests. Kein Produktionsdeployment.
