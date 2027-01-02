@@ -1,0 +1,40 @@
+name: F71 lockfile import
+on:
+  push:
+    branches: [feature/f70-push-prototype]
+    paths: ['.github/workflows/f71-lockfile-import.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    if: github.ref == 'refs/heads/feature/f70-push-prototype'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: f71-lockfile
+          run-id: '52963088050'
+          github-token: ${{ github.token }}
+          path: experiments/f70-push
+      - name: Validate lockfile and build
+        working-directory: experiments/f70-push
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npx --no-install wrangler deploy --dry-run --outdir /tmp/f71-bundle
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+      - name: Commit only validated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- experiments/f70-push/package-lock.json
+          git diff --cached --quiet && exit 0
+          git commit -m "F71: retain validated dependency lockfile"
+          git push origin HEAD:refs/heads/feature/f70-push-prototype
