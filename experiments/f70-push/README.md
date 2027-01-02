@@ -33,3 +33,5 @@ F74 acceptance 02.01.2027: offline validation run 53286884394 and isolated deplo
 F73.4 retest 02.01.2027: screenshot at 12:00 shows F70 notification on locked iPhone after upgrade to 0.1.1; user reports success. Post-upgrade push delivery PASS. Suppression of original alarm and exactly one delivery at revised deadline awaiting explicit confirmation. Documentation only.
 
 F73.4: user confirms delivery after the revised two-minute interval in response to the replacement test question. Replacement timing PASS by user report; absence of a second notification inferred from conversational context, not independently measured. Exact latency unmeasured. Cancellation test next. Documentation only.
+
+F73.5 – 02.01.2027: user confirms successful cancellation test (schedule 60 seconds, cancel after approximately 10 seconds, lock and observe for two minutes). PASS by user report. F70–F74 core feasibility accepted for planning 0.9.7 integration, not production release approval. Exact latency, long-term session expiry, focus modes, explicit other-app identification, and broader reliability remain unverified. No production changes or deployment in this documentation commit.
