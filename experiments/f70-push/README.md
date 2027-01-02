@@ -18,3 +18,6 @@ Run 52963088050, Job 163980471392, Commit 2546176: Originalprotokoll geprüft, 1
 
 ## F71 Abschluss
 Run 53280140632 erfolgreich; package-lock.json im Entwicklungsbranch verifiziert (Blob cc5c1a4a86e14b009158a4828261c58392aed706). npm ci, Tests und Dry-Run laut Workflow erfolgreich. F71 Offline-Prüfung abgeschlossen. F72: isoliertes Test-Deployment erst nach ausdrücklicher Freigabe. Echte Durable-Object-Laufzeit, Web-Push-Kompatibilität und iOS-Zustellung sind Gegenstand der praktischen Tests. Kein Produktionsdeployment.
+
+## F72/F73 – Praxisnachweis 02.01.2027
+F72: Run 53284870167, Commit 00fd495, 11/11 Tests, Deployment zug-verkehr-push-test, Worker-Version 032fe077-4c52-4126-a52e-05449d61aa6a. main unverändert bei Prüfung nach Deployment. F73.1: iPhone-Web-App zeigt um 11:38 Push aktiviert. F73.2: 60-Sekunden-Test, Nutzer-Screenshot um 11:40 zeigt Sperrbildschirm-Benachrichtigung 'Test-Erinnerung: Jetzt aufbrechen!' von F70 Push-Test. Zustellung PASS; exakte Latenz, Ton, Wiederholbarkeit, Änderung und Löschung noch nicht gemessen. Keine Integration in 0.9.6. Preview-URLs laut Deployment-Warnung standardmäßig aktiviert; später prüfen.
