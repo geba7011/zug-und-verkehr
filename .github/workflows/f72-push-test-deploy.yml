@@ -10,7 +10,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/feature/f70-push-prototype' && github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'DEPLOY-F72-TEST-ONLY: authorized isolated deployment'
+    if: >-
+      github.ref == 'refs/heads/feature/f70-push-prototype' && github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'DEPLOY-F72-TEST-ONLY: authorized isolated deployment'
     runs-on: ubuntu-latest
     environment: f72-push-test
     defaults:
