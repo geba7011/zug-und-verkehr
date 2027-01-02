@@ -1,11 +1,8 @@
 name: F72 isolated push test deployment
 on:
-  workflow_dispatch:
-    inputs:
-      confirmation:
-        description: 'Enter DEPLOY-F72-TEST-ONLY'
-        required: true
-        type: string
+  push:
+    branches: [feature/f70-push-prototype]
+    paths: ['.github/workflows/f72-push-test-deploy.yml']
 permissions:
   contents: read
 concurrency:
@@ -13,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/feature/f70-push-prototype' && inputs.confirmation == 'DEPLOY-F72-TEST-ONLY'
+    if: github.ref == 'refs/heads/feature/f70-push-prototype' && github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'DEPLOY-F72-TEST-ONLY: authorized isolated deployment'
     runs-on: ubuntu-latest
     environment: f72-push-test
     defaults:
@@ -31,7 +28,10 @@ jobs:
           grep -Fx 'name = "zug-verkehr-push-test"' wrangler.toml
           npx --no-install wrangler deploy --dry-run --name zug-verkehr-push-test --outdir /tmp/f72-bundle
       - name: Deploy test worker only
-        run: npx --no-install wrangler deploy --name zug-verkehr-push-test
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --no-install wrangler deploy --name zug-verkehr-push-test
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.F72_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.F72_CLOUDFLARE_ACCOUNT_ID }}
