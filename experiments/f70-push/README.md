@@ -29,3 +29,5 @@ F73.4 – 02.01.2027: iOS standalone app displays Authentication required at 11:
 F74: 0.1.1 form login, HMAC-signed seven-day HttpOnly Secure SameSite=Strict cookie, same-origin login, API 401 redirect. Existing push subscription and alarm logic unchanged. Test deployment gated by npm test and dry-run. No production changes. Device retest pending. Password must be strong; no dedicated login rate limiter in this prototype.
 
 F74 acceptance 02.01.2027: offline validation run 53286884394 and isolated deployment run 53286884357 succeeded for b851285. Screenshot 11:52 confirms standalone UI 0.1.1; user confirms successful reopening after requested close/lock test. Session persistence PASS for this scenario; seven-day expiry and push delivery after upgrade not yet verified on device. F73.4 replacement and cancellation remain open. Documentation only.
+
+F73.4 retest 02.01.2027: screenshot at 12:00 shows F70 notification on locked iPhone after upgrade to 0.1.1; user reports success. Post-upgrade push delivery PASS. Suppression of original alarm and exactly one delivery at revised deadline awaiting explicit confirmation. Documentation only.
