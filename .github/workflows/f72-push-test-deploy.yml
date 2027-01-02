@@ -1,0 +1,38 @@
+name: F72 isolated push test deployment
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Enter DEPLOY-F72-TEST-ONLY'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: f72-push-test-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/feature/f70-push-prototype' && inputs.confirmation == 'DEPLOY-F72-TEST-ONLY'
+    runs-on: ubuntu-latest
+    environment: f72-push-test
+    defaults:
+      run:
+        working-directory: experiments/f70-push
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - name: Verify isolated worker and build
+        run: |
+          grep -Fx 'name = "zug-verkehr-push-test"' wrangler.toml
+          npx --no-install wrangler deploy --dry-run --name zug-verkehr-push-test --outdir /tmp/f72-bundle
+      - name: Deploy test worker only
+        run: npx --no-install wrangler deploy --name zug-verkehr-push-test
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.F72_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.F72_CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
