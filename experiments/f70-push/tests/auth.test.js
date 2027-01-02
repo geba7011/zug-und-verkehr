@@ -1,0 +1,11 @@
+import test from "node:test";import assert from "node:assert/strict";import {issue,valid,authorized,login} from "../src/auth.js";
+const env={TEST_USER:"test",TEST_PASSWORD:"long-test-password"},now=Date.now();
+test("session roundtrip",()=>assert.equal(valid(env,issue(env,now),now),true));
+test("expired session",()=>assert.equal(valid(env,issue(env,now),now+8*86400000),false));
+test("tampered session",()=>assert.equal(valid(env,issue(env,now).replace(/.$/,"!"),now),false));
+test("password rotation invalidates session",()=>assert.equal(valid({...env,TEST_PASSWORD:"different"},issue(env,now),now),false));
+test("missing cookie rejected",()=>assert.equal(authorized(new Request("https://test.example"),env),false));
+const req=(password,origin="https://test.example")=>new Request("https://test.example/login",{method:"POST",headers:{Origin:origin,"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({user:"test",password})});
+test("login sets secure cookie",async()=>{const r=await login(req(env.TEST_PASSWORD),env);assert.equal(r.status,303);const c=r.headers.get("Set-Cookie");assert.match(c,/Secure; HttpOnly; SameSite=Strict/);assert.equal(authorized(new Request("https://test.example",{headers:{Cookie:c.split(";")[0]}}),env),true);});
+test("wrong password rejected",async()=>assert.equal((await login(req("wrong"),env)).status,401));
+test("cross origin rejected",async()=>assert.equal((await login(req(env.TEST_PASSWORD,"https://evil.example"),env)).status,403));

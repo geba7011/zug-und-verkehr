@@ -1,10 +1,17 @@
 import webpush from "web-push";
+import {authorized,login,loginPage} from "./auth.js";
 import {delayMs,validSubscription} from "./logic.js";
 const json=(v,status=200)=>Response.json(v,{status,headers:{"Cache-Control":"no-store"}});
 export default {async fetch(req,env){
  const u=new URL(req.url);
  if(!env.TEST_USER || !env.TEST_PASSWORD || !env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return json({error:"Not configured"},503);
- if(req.headers.get("Authorization")!=="Basic "+btoa(env.TEST_USER+":"+env.TEST_PASSWORD)) return new Response("Authentication required",{status:401,headers:{"WWW-Authenticate":'Basic realm="F70"',"Cache-Control":"no-store"}});
+ if(u.pathname==="/login"&&req.method==="POST")return login(req,env);
+ if(u.pathname==="/login"&&req.method==="GET")return loginPage();
+ if(!authorized(req,env)){
+ if(u.pathname.startsWith("/api/"))return json({error:"Authentication required"},401);
+ if(req.method==="GET"&&["/","/index.html"].includes(u.pathname))return loginPage();
+ return new Response("Authentication required",{status:401,headers:{"Cache-Control":"no-store"}});
+ }
  if(u.pathname==="/api/key" && req.method==="GET") return json({key:env.VAPID_PUBLIC_KEY});
  if(u.pathname==="/api/reminder"){
  if(req.method!=="POST" && req.method!=="DELETE") return json({error:"Method"},405);
